@@ -269,7 +269,8 @@ test_avgLacunarSVT <- function() {
                   gs2=c("g4", "g5", "g6"),
                   gs3=c("g7", "g8", "g9"))
 
-    ref <- as.matrix(gsva(avgParam(m, gsets, verbose=FALSE), verbose=FALSE))
+    ref <- as.matrix(gsva(avgParam(as(m, "dgCMatrix"), gsets, verbose=FALSE),
+                          verbose=FALSE))
 
     svt_dbl <- as(m, "SVT_SparseMatrix")
     checkTrue(is.null(svt_dbl@SVT[[1]][[1]]))
