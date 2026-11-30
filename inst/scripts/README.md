@@ -27,10 +27,9 @@ runs the same sweep with each run in a job whose memory is its budget, which
 SLURM enforces as the hard memory limit only when its control groups constrain
 the memory of the jobs (`ConstrainRAMSpace=yes` in `cgroup.conf`), see the
 header of the script for how to check it; otherwise the sweep does not
-validate the model. It runs without `cgmemtime`, which cannot create its
-control group in the jobs of SLURM, so that the peak memory of each run is the
-one sampled by SLURM (`MaxRSS`), which overestimates the memory of forked
-workers.
+validate the model. Its jobs run under `benchmemtime`, which samples their
+memory there, since it usually can't create a control group of its own in the
+jobs of SLURM, see below.
 
 ## Setup
 
@@ -41,8 +40,6 @@ they write the data in `data` and the results in `results`:
 cp -R "$(Rscript -e 'cat(system.file("scripts", package="GSVA"))')" gsvacalib
 cd gsvacalib
 mkdir -p results
-make -C tools/cgmemtime cgmemtime   # on Linux
-make -C tools/macmemtime            # on macOS
 Rscript prepare_calibration_data.R --dense
 ```
 
@@ -58,9 +55,9 @@ about 3% of nonzero values instead of 17.6%, whose reading takes more memory
 per nonzero value, to validate `densereadfactor`.
 
 The peak memory of a process and its parallel workers is measured with
-`cgmemtime` on Linux, which needs control groups (cgroups) version 2, and with
-`macmemtime` on macOS, see below. Runs should not share the machine with other
-memory-intensive processes, and the scripts run one calibration run at a time.
+`benchmemtime`, see below, which must be installed first. Runs should not
+share the machine with other memory-intensive processes, and the scripts run
+one calibration run at a time.
 
 ## Constants and scripts
 
@@ -124,24 +121,30 @@ Rscript prepare_sparse_dense_data.R 0.06 300000
 Rscript measure_input_load_time.R 100000 6 3
 ```
 
-## Memory profilers
+## Memory profiler
 
-The directory `tools` holds the source code of the two memory profilers, which
-report the peak memory of a command together with all its descendant
-processes, such as the parallel workers of R, sample it to find the peak of
-each step, and can kill the command when it exceeds a hard memory limit, as a
-workload manager would do:
+The scripts measure the memory with
+[benchmemtime](https://github.com/rcastelo/benchmemtime), derived from
+[cgmemtime](https://github.com/gsauthof/cgmemtime), which reports the peak
+memory of a command together with all its descendant processes, such as the
+parallel workers of R, on Linux and macOS, samples it to find the peak of each
+step, and can kill the command when it exceeds a hard memory limit, as a
+workload manager would do. It is a separate program, which is neither
+distributed nor used by GSVA itself, and is installed with:
 
-- `tools/cgmemtime` is a modified version of
-  [cgmemtime](https://github.com/gsauthof/cgmemtime), © 2022 Georg Sauthoff,
-  for Linux, which adds the hard memory limit (`-M`) and the memory samples
-  (`-s`, `-i`), among other changes listed at the start of `cgmemtime.c`;
-  `README.upstream.md` is the documentation of the original version.
-- `tools/macmemtime` is a tool for macOS written for GSVA, with the interface
-  and output of the modified `cgmemtime`, which samples the physical footprint
-  of the process tree, since macOS has no cgroups.
+```sh
+git clone https://github.com/rcastelo/benchmemtime
+make -C benchmemtime && make -C benchmemtime check
+make -C benchmemtime install PREFIX=~/.local   # or copy it into the PATH
+```
 
-Both are distributed under the GNU General Public License version 3 or any
-later version, see the file `COPYING` in each directory, unlike the rest of
-GSVA, see the file `COPYRIGHTS` of the package. They are separate programs,
-which are neither built nor used by the package itself.
+The scripts use the `benchmemtime` in the `PATH`, or the one given by the
+environment variable `GSVA_MEMTIME`, and report the method with which it
+measures the memory. On Linux, it measures the memory of a control group
+(cgroup) version 2 of its own, exactly, and otherwise, e.g., in the jobs of
+SLURM, samples the
+[proportional set size (PSS)](https://en.wikipedia.org/wiki/Proportional_set_size)
+of the processes; on macOS, it samples their physical footprint. The sampled
+peaks can be a few percent lower than the exact one, so the constants of the
+memory model are best estimated on Linux with cgroups version 2, see the README
+file at the benchmemtime [repo](https://github.com/rcastelo/benchmemtime).

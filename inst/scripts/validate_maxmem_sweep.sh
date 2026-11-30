@@ -1,8 +1,8 @@
 #!/bin/bash
 ## peak memory and time of the three steps of GSVA for each number of cells,
 ## from <first> to <last> by <incr>, and each memory budget <maxmem>, each run
-## in a new R process, see validate_maxmem_sweep.R, under cgmemtime (macmemtime
-## on macOS), which records the peak memory of the process and its workers,
+## in a new R process, see validate_maxmem_sweep.R, under benchmemtime, which
+## records the peak memory of the process and its workers,
 ## and of each step, from its memory samples. it calibrates 'memfractionR' from
 ## the peak of the memory allocated by R against the peak of all the memory,
 ## and validates the memory model, whose runs under a hard memory limit equal
@@ -11,11 +11,9 @@
 ##   ./validate_maxmem_sweep.sh -l data/TENxBrainDataMouseE18_processed_csc.sce \
 ##       data/m8.all.v2025.1.Mm.symbols.gmt 1000000 1 1000000 yes \
 ##       16G,32G,64G,128G 10 > results/maxmem_sweep_1M.csv
-## the environment variable GSVA_MEMTIME can give another memory profiler, or
-## 'none' to run without one, e.g., in the jobs of a workload manager that
-## does not let cgmemtime create its control group, whose memory limit is
-## then the hard one, see validate_maxmem_sweep_slurm.sh; the columns of the
-## memory of the process group are then NA
+## the environment variable GSVA_MEMTIME can give the path of benchmemtime,
+## when it is not in the PATH, or 'none' to run without a memory profiler,
+## whose columns of the memory of the process group are then NA
 
 usage() {
   echo "Usage: $0 [-l] <se_dir> <gmt_file> <first> <incr> <last> <ondisk:auto|yes|no> <maxmem:auto|XG[,YG,...]> [ncores]"
@@ -55,22 +53,23 @@ if [[ $# -ge 8 ]]; then
   ncores=$8
 fi
 
-## the R script next to this one, and the memory profiler, cgmemtime on Linux
-## and macmemtime on macOS, built in the directory 'tools' next to them, see
-## README.md
+## the R script next to this one, and the memory profiler benchmemtime, the
+## one in the PATH or the one given by the environment variable GSVA_MEMTIME,
+## see README.md. the method with which it measures the memory is reported on
+## stderr
 here=$(dirname "$0")
-memtime=$here/tools/cgmemtime/cgmemtime
-if [[ $(uname -s) == "Darwin" ]]; then
-  memtime=$here/tools/macmemtime/macmemtime
-fi
-memtime=${GSVA_MEMTIME:-$memtime}
+memtime=${GSVA_MEMTIME:-$(command -v benchmemtime)}
 if [[ $memtime == "none" && $limit == "yes" ]]; then
   echo "a hard memory limit (-l) requires a memory profiler" 1>&2
   exit 1
 fi
-if [[ $memtime != "none" && ! -x $memtime ]]; then
-  echo "$memtime not found, build it first, see README.md" 1>&2
+if [[ $memtime != "none" && ( -z $memtime || ! -x $memtime ) ]]; then
+  echo "benchmemtime not found, install it, see README.md" 1>&2
   exit 1
+fi
+if [[ $memtime != "none" ]]; then
+  echo "memory profiler $($memtime -V), method" \
+       "$($memtime true 2> /dev/null | awk '$1 == "method:" {print $2}')" 1>&2
 fi
 
 ## memory budget in KiB, from a number of bytes or with suffix K, M, G or T

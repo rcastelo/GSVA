@@ -2,8 +2,8 @@
 ## peak memory of reading into main memory, as sparse, one block of columns of
 ## the processed data stored on disk, as GSVA's loader of sparse on-disk data
 ## does with each of its blocks, see .load_sparse_by_blocks(), per nonzero
-## value of the block; each block is read in a new R process under cgmemtime
-## (macmemtime on macOS), and the peak is taken from the memory samples
+## value of the block; each block is read in a new R process under
+## benchmemtime, and the peak is taken from the memory samples
 ## between the start and the end of the reading, relative to the memory at its
 ## start, which excludes starting R and opening the data. it calibrates
 ## 'sparsereadbytes', the memory per nonzero value of a block of the CSC
@@ -49,21 +49,20 @@ ncolss=${3:-1000,5000,20000,50000}
 reps=${4:-3}
 limit=${5:-64G}
 
-## the R script next to this one, and the memory profiler, built in the
-## directory 'tools' next to them, see README.md
+## the R script next to this one, and the memory profiler benchmemtime, the
+## one in the PATH or the one given by the environment variable GSVA_MEMTIME,
+## see README.md
 here=$(dirname "$0")
-memtime=$here/tools/cgmemtime/cgmemtime
-if [[ $(uname -s) == "Darwin" ]]; then
-  memtime=$here/tools/macmemtime/macmemtime
-fi
-if [[ ! -x $memtime ]]; then
-  echo "$memtime not found, build it first, see README.md" 1>&2
+memtime=${GSVA_MEMTIME:-$(command -v benchmemtime)}
+if [[ -z $memtime || ! -x $memtime ]]; then
+  echo "benchmemtime not found, install it, see README.md" 1>&2
   exit 1
 fi
+memmethod=$($memtime true 2> /dev/null | awk '$1 == "method:" {print $2}')
 
 out=results/sparse_read_memory_${label}.tsv
 mkdir -p results
-echo "host $(hostname), cores $(nproc 2>/dev/null || sysctl -n hw.ncpu), R_LIBS=${R_LIBS}"
+echo "host $(hostname), cores $(nproc 2>/dev/null || sysctl -n hw.ncpu), R_LIBS=${R_LIBS}, $($memtime -V), method $memmethod"
 
 printf "label\tlayout\tncols\trep\tnnz\tpeak_anon\tbytes_nz\tresult_nz\tdense_nz\trpeak_nz\telapsed\tstatus\n" > $out
 first=yes

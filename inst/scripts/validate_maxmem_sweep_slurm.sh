@@ -10,19 +10,23 @@
 ## memory tells whether it is enforced, e.g., with
 ##   sbatch --mem=1G --wrap "Rscript -e 'x <- numeric(2^28); x[] <- 1; Sys.sleep(30)'"
 ## which ends OUT_OF_MEMORY when it is, and otherwise COMPLETED. each job runs
-## validate_maxmem_sweep.sh without a memory profiler, see GSVA_MEMTIME in
-## validate_maxmem_sweep.sh, because cgmemtime cannot create its control group
-## in the jobs of SLURM, and SLURM samples their peak memory every second, see
-## --acctg-freq below. a last job, after all of them, joins their results in
+## validate_maxmem_sweep.sh under benchmemtime without its own memory limit,
+## since SLURM enforces the one of the job. in the jobs of SLURM, benchmemtime
+## usually can't create a control group of its own, and then samples the
+## proportional set size of the processes (its pss method), whose peak can be
+## a few percent lower than the exact one, see its README. SLURM also samples
+## the peak memory of each job every second, see --acctg-freq below. a last
+## job, after all of them, joins their results in
 ## results/maxmem_sweep_<label>.csv
 ## and writes their accounting by SLURM, with their state, e.g.,
 ## OUT_OF_MEMORY, and their peak memory (MaxRSS), in
 ## results/maxmem_sweep_<label>_sacct.txt. with the memory limit enforced, the
 ## memory model is validated when all the jobs complete, see README.md, while
 ## MaxRSS, which adds up the memory that forked workers share with the main R
-## process once for each of them, overestimates their memory. the GSVA library used is the one of
-## R_LIBS, which the jobs inherit. run it from the calibration directory, on
-## the login node, e.g.:
+## process once for each of them, overestimates their memory. the GSVA library
+## used is the one of R_LIBS, and benchmemtime the one in the PATH or the one
+## given by GSVA_MEMTIME, which the jobs inherit. run it from the calibration
+## directory, on the login node, e.g.:
 ##   ./validate_maxmem_sweep_slurm.sh -p normal -t 02:00:00 mylib \
 ##       data/TENxBrainDataMouseE18_processed_dense.sce \
 ##       data/m8.all.v2025.1.Mm.symbols.gmt 100000 100000 300000 no \
@@ -70,6 +74,11 @@ ncores=${9:-1}
 ## the scripts next to this one, by their absolute path, since the jobs run
 ## in the calibration directory
 here=$(cd "$(dirname "$0")" && pwd)
+memtime=${GSVA_MEMTIME:-$(command -v benchmemtime)}
+if [[ -z $memtime || ! -x $memtime ]]; then
+  echo "benchmemtime not found, install it, see README.md" 1>&2
+  exit 1
+fi
 if ! command -v sbatch > /dev/null; then
   echo "sbatch not found, run it on a computer cluster with SLURM" 1>&2
   exit 1
@@ -83,12 +92,12 @@ done
 
 outdir=results/maxmem_sweep_${label}
 mkdir -p $outdir
-echo "label $label, R_LIBS=${R_LIBS}"
+echo "label $label, R_LIBS=${R_LIBS}, $($memtime -V) at $memtime"
 
-## the command of each job, without a memory profiler, while SLURM enforces
-## the memory limit of the job, when it does
+## the command of each job, under benchmemtime without its own memory limit,
+## while SLURM enforces the one of the job, when it does
 jobcmd() {
-  echo "GSVA_MEMTIME=none" \
+  echo "GSVA_MEMTIME=$memtime" \
        "$here/validate_maxmem_sweep.sh $se_dir $gmt_file $1 1 $1 $ondisk $2 $ncores"
 }
 
