@@ -1,8 +1,7 @@
 #!/bin/bash
 ## peak memory of each step of GSVA with forked workers, against GSVA's
 ## estimate, on the first <ncells> cells of the CSC data held in main memory;
-## each step runs in a new R process under cgmemtime (macmemtime on macOS),
-## and the peak is taken from the memory samples between the start and the
+## each step runs in a new R process under benchmemtime, and the peak is taken from the memory samples between the start and the
 ## end of the step, which excludes the loading of its input. it calibrates
 ## the constants of the memory model of forked workers with the input in main
 ## memory, 'procextramem' and the 'forkcopy' of each step, from the increase
@@ -40,21 +39,20 @@ limit=${4:-120G}
 steps=${5:-norm_ecdf,norm_clr,ranks,scores}
 maxmems=${6:-auto}
 
-## the R script next to this one, and the memory profiler, built in the
-## directory 'tools' next to them, see README.md
+## the R script next to this one, and the memory profiler benchmemtime, the
+## one in the PATH or the one given by the environment variable GSVA_MEMTIME,
+## see README.md
 here=$(dirname "$0")
-memtime=$here/tools/cgmemtime/cgmemtime
-if [[ $(uname -s) == "Darwin" ]]; then
-  memtime=$here/tools/macmemtime/macmemtime
-fi
-if [[ ! -x $memtime ]]; then
-  echo "$memtime not found, build it first, see README.md" 1>&2
+memtime=${GSVA_MEMTIME:-$(command -v benchmemtime)}
+if [[ -z $memtime || ! -x $memtime ]]; then
+  echo "benchmemtime not found, install it, see README.md" 1>&2
   exit 1
 fi
+memmethod=$($memtime true 2> /dev/null | awk '$1 == "method:" {print $2}')
 
 out=results/step_memory_forked_${label}.tsv
 mkdir -p results
-echo "host $(hostname), cores $(nproc 2>/dev/null || sysctl -n hw.ncpu), R_LIBS=${R_LIBS}"
+echo "host $(hostname), cores $(nproc 2>/dev/null || sysctl -n hw.ncpu), R_LIBS=${R_LIBS}, $($memtime -V), method $memmethod"
 
 ## the input of the steps "ranks" and "scores"
 if [[ ! -f data/forked_ranks_${ncells}.rds ]]; then
