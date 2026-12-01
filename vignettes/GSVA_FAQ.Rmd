@@ -326,16 +326,25 @@ package vignette entitled
 You can convert a Seurat object into a `SingleCellExperiment` object with the
 function `as.SingleCellExperiment()` from the CRAN package
 [Seurat](https://CRAN.R-project.org/package=Seurat), and then use that object
-as input to the `gsva()` function.
+as input to the `*Param()` parameter constructor functions.
 
 ## scverse AnnData objects
 
-You can read an AnnData `.h5ad` file into a `SingleCellExperiment` object with
-the function `readH5AD()` from the Bioconductor package
-[zellkonverter](https://bioconductor.org/packages/zellkonverter), or with the
-function `read_h5ad()` from the Bioconductor package
-[anndataR](https://bioconductor.org/packages/anndataR), and then use that object
-as input to the `*Param()` parameter constructor functions. Please consult the
-documentation of those packages for more details on how to use them.
+There are different options to read an AnnData `.h5ad` file into a
+`SingleCellExperiment` object:
+
+* The function `read_h5ad()` from the Bioconductor package
+[anndataR](https://bioconductor.org/packages/anndataR). This function, however,
+does not read AnnData layouts of version < 0.8.0. For such cases, see the next
+option.
+* The function `read_h5ad()` from the CRAN package
+[anndata](https://CRAN.R-project.org/package=anndata).
+* The function `readH5AD()` from the Bioconductor package
+[zellkonverter](https://bioconductor.org/packages/zellkonverter).
+
+Once you have read the AnnData file into a `SingleCellExperiment` object, you
+can use that object as input to the `*Param()` parameter constructor functions.
+Please consult the documentation of those packages for more details on how to
+use them.
 
 # References
