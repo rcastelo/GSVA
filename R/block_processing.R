@@ -176,7 +176,10 @@
 ## processing many smaller blocks makes calculations too slow, so that a smaller
 ## 'maxmem' is not honored, and they have at most as many rows or columns as
 ## needed to give one block to each worker, and as the DelayedArray package
-## supports. with 'sendblocks=TRUE', this process takes a copy of the block of
+## supports, and, for 'X' stored on disk, than make the calculations faster,
+## see .max_block_units(), unless 'capvalues=FALSE', as for the chunks of the
+## jobs of gsvaMap(), which are not blocks of one process but the input of
+## each job, processed in its own blocks. with 'sendblocks=TRUE', this process takes a copy of the block of
 ## each worker from 'X' in main memory to send it to that worker, see
 ## .sends_blocks(), so that each row or column of a block takes, besides its
 ## working memory and output, its size in 'X'
@@ -189,7 +192,8 @@
                              workermem=NULL, dense=FALSE,
                              heldmem=.held_mem(), sinkout=FALSE,
                              sharedmem=TRUE, sendblocks=FALSE, copiedmem=0,
-                             parworkermem=workermem, forked=TRUE) {
+                             parworkermem=workermem, forked=TRUE,
+                             capvalues=TRUE) {
     nunits <- dim(X)[whdim]
     inmemory <- !is(X, "DelayedArray")
     ## type() of a DelayedArray object binding HDF5 files opens each of them
@@ -239,8 +243,34 @@
     ## .Machine$integer.max values
     nperblock <- min(ceiling(nunits / nworkers),
                      floor(.Machine$integer.max / otherdim), nperblock)
+    if (capvalues)
+        nperblock <- min(nperblock, .max_block_units(X, whdim))
 
     as.integer(max(1, nperblock))
+}
+
+## maximum number of rows (whdim=1) or columns (whdim=2) of the blocks of 'X'
+## stored on disk, which take at most 'maxblockvalues' values, see
+## .memory_model_defaults, because larger blocks make the calculations slower
+## when they do not reduce the reading of the data from disk, as measured on
+## single-cell data. blocks still take whole chunks of the data on disk, see
+## .ondisk_chunkdim(), which narrower blocks would read more than once, and,
+## when its chunks are not known, they are limited only along the columns,
+## because blocks of rows of single-cell data stored by columns, e.g., in
+## several files of the CSC layout bound by columns, read the whole of it
+## each. it gives Inf for 'X' in main memory
+.max_block_units <- function(X, whdim) {
+    if (!is(X, "DelayedArray"))
+        return(Inf)
+    cd <- .ondisk_chunkdim(X)
+    if (is.null(cd) || is.na(cd[whdim])) {
+        if (whdim == 1L)
+            return(Inf)
+        cd <- c(1, 1)
+    }
+    otherdim <- max(1, as.numeric(dim(X)[-whdim]))
+
+    max(cd[whdim], floor(.memory_model("maxblockvalues") / otherdim))
 }
 
 ## memory of the main R process and of each worker besides the blocks of
@@ -291,14 +321,16 @@
 ## see .units_per_block(), and otherwise the default block length of the
 ## DelayedArray package, when there are several workers or 'X' is stored on
 ## disk, or form a single block. blocks narrower than the chunks of 'X' on disk
-## give a warning naming the calculations in 'step', see .check_chunk_blocks()
+## give a warning naming the calculations in 'step', see .check_chunk_blocks().
+## with 'capvalues=FALSE', the blocks of 'X' on disk are not limited to the
+## number of values that makes calculations faster, see .units_per_block()
 #' @importFrom BiocGenerics type
 #' @importFrom DelayedArray rowAutoGrid colAutoGrid getAutoBlockLength
 .rowgridsize <- function(X, nworkers=1, maxmem=Inf, workfactor=2, outfactor=1,
                          outextra=0, workermem=NULL, dense=FALSE,
                          heldmem=.held_mem(), sinkout=FALSE, sharedmem=TRUE,
                          sendblocks=FALSE, step=NULL, forked=TRUE,
-                         forkcopy=NULL) {
+                         forkcopy=NULL, capvalues=TRUE) {
   grid <- DummyArrayGrid(dim(X))
   if (is.finite(maxmem)) {
       ## the memory of the processes is measured once, for the width of
@@ -317,7 +349,7 @@
                            outextra, workermem, dense=dense, heldmem=heldmem,
                            sinkout=sinkout, sharedmem=sharedmem,
                            sendblocks=sendblocks, copiedmem=copiedmem,
-                           parworkermem=parworkermem)
+                           parworkermem=parworkermem, capvalues=capvalues)
       nrowblock <- .balance_blocks(.align_to_chunks(upb(nworkers), X, 1L),
                                 X, 1L, nworkers)
       grid <- rowAutoGrid(X, nrow=nrowblock)
@@ -349,14 +381,16 @@
 ## with 'rowbands=TRUE', for calculations that process each block of columns
 ## in bands of rows, such blocks take instead whole chunks, processed in bands
 ## of rows that fit in the memory of the narrower blocks, see .rowband_height(),
-## whose height the grid gives in its attribute "nrowband"
+## whose height the grid gives in its attribute "nrowband". with
+## 'capvalues=FALSE', the blocks of 'X' on disk are not limited to the number
+## of values that makes calculations faster, see .units_per_block()
 #' @importFrom BiocGenerics type
 #' @importFrom DelayedArray rowAutoGrid colAutoGrid getAutoBlockLength
 .colgridsize <- function(X, nworkers=1, maxmem=Inf, workfactor=2, outfactor=1,
                          outextra=0, workermem=NULL, dense=FALSE,
                          heldmem=.held_mem(), sinkout=FALSE, sharedmem=TRUE,
                          sendblocks=FALSE, step=NULL, forked=TRUE,
-                         rowbands=FALSE, forkcopy=NULL) {
+                         rowbands=FALSE, forkcopy=NULL, capvalues=TRUE) {
   nrowband <- NULL
   grid <- DummyArrayGrid(dim(X))
   if (is.finite(maxmem)) {
@@ -376,7 +410,7 @@
                            outextra, workermem, dense=dense, heldmem=heldmem,
                            sinkout=sinkout, sharedmem=sharedmem,
                            sendblocks=sendblocks, copiedmem=copiedmem,
-                           parworkermem=parworkermem)
+                           parworkermem=parworkermem, capvalues=capvalues)
       ncolblock <- upb(nworkers)
       if (rowbands)
           nrowband <- .rowband_height(X, ncolblock)

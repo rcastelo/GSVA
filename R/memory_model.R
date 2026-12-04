@@ -73,6 +73,19 @@
     ## measured in the same way
     maxparloaddensity=0.25,
 
+    ## maximum number of values of the blocks of input data stored on disk,
+    ## with a finite 'maxmem', see .max_block_units(): with 10 parallel
+    ## workers, blocks of 500 to 1,000 columns of single-cell data of about
+    ## 12,000 genes, i.e., of 6 to 12 million values, gave the shortest time
+    ## of the steps of GSVA with 100,000 cells, and blocks of 10,000 columns
+    ## about 35% to 40% more, while with 1 million cells blocks of 2,500 to
+    ## 25,000 columns gave times within 6%, and blocks of 1,000 columns 10%
+    ## more, as measured on Linux and macOS with measure_block_width_time.R in
+    ## inst/scripts; blocks of 2,500 columns, about 30 million values, gave
+    ## times within 15% of the shortest ones in all cases. like
+    ## 'maxparloaddensity', it concerns time instead of memory
+    maxblockvalues=3e7,
+
     ## memory taken by binding the blocks of columns of a dgCMatrix object,
     ## relative to the size of the result, as measured, unlike binding
     ## SVT_SparseMatrix objects, see .units_per_block()
