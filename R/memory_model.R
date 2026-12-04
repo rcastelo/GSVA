@@ -80,7 +80,7 @@
     ## 100,000 cells, and blocks of 10,000 columns about 35% to 40% more,
     ## while with 1 million cells blocks of 2,500 to 25,000 columns gave times
     ## within 6%, and blocks of 1,000 columns 10% more, as measured on Linux
-    ## and macOS with bm-blockwidth.R in the benchmarking repository; blocks of
+    ## and macOS with measure_block_width_time.R in inst/scripts; blocks of
     ## 2,500 columns, about 30 million values, gave times within 15% of the
     ## shortest ones in all cases. like 'maxparloaddensity', it concerns time
     ## instead of memory
