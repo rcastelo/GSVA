@@ -1099,8 +1099,11 @@ gsvaBatchtoolsSlurmParam <- function(dir="GSVAOUTPUT", partition,
 ## chunks of the input data on disk, instead of narrower chunks of columns,
 ## which would be read and decompressed by several jobs, and process them in
 ## bands of rows that fit in their memory, see .rowStats(), whose height the
-## grid gives in its attribute "nrowband". the memory taken by the assays of
-## the input data in main memory is 'container', see .map_container_mem()
+## grid gives in its attribute "nrowband". the chunks are not limited to the
+## number of values of the blocks that makes calculations faster, which
+## would only submit more jobs, while each job processes its chunk in blocks
+## limited that way, see .units_per_block(). the memory taken by the assays
+## of the input data in main memory is 'container', see .map_container_mem()
 .map_grid <- function(funname, inputData, assay, Xd, nworkers, maxmem, clr,
                       density=NULL,
                       container=.map_container_mem(inputData, assay)) {
@@ -1113,7 +1116,8 @@ gsvaBatchtoolsSlurmParam <- function(dir="GSVAOUTPUT", partition,
 
     gridsizefun(Xd, nworkers, maxmem, mf$workfactor, mf$outfactor,
                 mf$outextra, workermem=0, dense=mf$densify,
-                heldmem=max(0, container - .inmem_size(Xd)), sharedmem=FALSE)
+                heldmem=max(0, container - .inmem_size(Xd)), sharedmem=FALSE,
+                capvalues=FALSE)
 }
 
 ## check, before gsvaMap() submits any job, the memory required by the step

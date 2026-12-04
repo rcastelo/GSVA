@@ -535,7 +535,8 @@ test_balanced_blocks <- function() {
 ## the blocks of data stored on disk take at most 'maxblockvalues' values,
 ## unless its chunks are larger, while the blocks of data in main memory, and
 ## the blocks of rows of data on disk whose chunks are not known, are not
-## limited, see .max_block_units()
+## limited, see .max_block_units(), nor are the chunks of the jobs of
+## gsvaMap(), see .map_grid()
 test_max_block_units <- function() {
 
     message("Running unit tests for the maximum size of blocks on disk")
@@ -567,6 +568,14 @@ test_max_block_units <- function() {
     checkTrue(is.null(GSVA:::.ondisk_chunkdim(B)))
     checkIdentical(upb(B, 2L), 100L)
     checkIdentical(upb(B, 1L), 10L)
+    ## the chunks of the jobs of gsvaMap() are not limited: with memory for
+    ## all the columns, a single job processes them all
+    dimnames(m) <- list(paste0("g", 1:10), paste0("c", 1:3000))
+    H <- writeHDF5Array(m, chunkdim=c(10L, 40L), with.dimnames=TRUE)
+    p <- suppressMessages(gsvaParam(H, list(s=paste0("g", 1:5)), minSize=1))
+    g <- GSVA:::.map_grid("gsvaColRanks", p, NULL, H, 1L, 2^40, clr=FALSE)
+    checkIdentical(length(g), 1L)
+    checkIdentical(ncol(g[[1L]]), 3000L)
 }
 
 ## the statistics of the rows of data stored in chunks wider than the blocks
