@@ -79,10 +79,10 @@ assignInNamespace(".colgridsize", wrap_grid(ns$.colgridsize, 2L), ns=ns)
 assignInNamespace(".rowgridsize", wrap_grid(ns$.rowgridsize, 1L), ns=ns)
 
 ## the output of each run on disk is written to its own directory, removed
-## after the run, so that the runs do not fill the disk
+## after the run, so that the runs do not fill the disk, within a directory of
+## the temporary directory of the R session, which R removes when it ends
 basedir <- tempfile("block_width_time")
 dir.create(basedir)
-on.exit(unlink(basedir, recursive=TRUE), add=TRUE)
 dumpdir <- function(name) {
     d <- file.path(basedir, name)
     dir.create(d, showWarnings=FALSE)
