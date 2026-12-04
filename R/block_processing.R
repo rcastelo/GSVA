@@ -176,7 +176,8 @@
 ## processing many smaller blocks makes calculations too slow, so that a smaller
 ## 'maxmem' is not honored, and they have at most as many rows or columns as
 ## needed to give one block to each worker, and as the DelayedArray package
-## supports. with 'sendblocks=TRUE', this process takes a copy of the block of
+## supports, and, for 'X' stored on disk, than make the calculations faster,
+## see .max_block_units(). with 'sendblocks=TRUE', this process takes a copy of the block of
 ## each worker from 'X' in main memory to send it to that worker, see
 ## .sends_blocks(), so that each row or column of a block takes, besides its
 ## working memory and output, its size in 'X'
@@ -238,9 +239,34 @@
     ## the DelayedArray package does not support blocks with more than
     ## .Machine$integer.max values
     nperblock <- min(ceiling(nunits / nworkers),
-                     floor(.Machine$integer.max / otherdim), nperblock)
+                     floor(.Machine$integer.max / otherdim), nperblock,
+                     .max_block_units(X, whdim))
 
     as.integer(max(1, nperblock))
+}
+
+## maximum number of rows (whdim=1) or columns (whdim=2) of the blocks of 'X'
+## stored on disk, which take at most 'maxblockvalues' values, see
+## .memory_model_defaults, because larger blocks make the calculations slower
+## when they do not reduce the reading of the data from disk, as measured on
+## single-cell data. blocks still take whole chunks of the data on disk, see
+## .ondisk_chunkdim(), which narrower blocks would read more than once, and,
+## when its chunks are not known, they are limited only along the columns,
+## because blocks of rows of single-cell data stored by columns, e.g., in
+## several files of the CSC layout bound by columns, read the whole of it
+## each. it gives Inf for 'X' in main memory
+.max_block_units <- function(X, whdim) {
+    if (!is(X, "DelayedArray"))
+        return(Inf)
+    cd <- .ondisk_chunkdim(X)
+    if (is.null(cd) || is.na(cd[whdim])) {
+        if (whdim == 1L)
+            return(Inf)
+        cd <- c(1, 1)
+    }
+    otherdim <- max(1, as.numeric(dim(X)[-whdim]))
+
+    max(cd[whdim], floor(.memory_model("maxblockvalues") / otherdim))
 }
 
 ## memory of the main R process and of each worker besides the blocks of

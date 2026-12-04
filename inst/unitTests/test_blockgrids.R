@@ -532,6 +532,43 @@ test_balanced_blocks <- function() {
     checkIdentical(GSVA:::.balance_blocks(200L, H, 2L, 10L), 100L)
 }
 
+## the blocks of data stored on disk take at most 'maxblockvalues' values,
+## unless its chunks are larger, while the blocks of data in main memory, and
+## the blocks of rows of data on disk whose chunks are not known, are not
+## limited, see .max_block_units()
+test_max_block_units <- function() {
+
+    message("Running unit tests for the maximum size of blocks on disk")
+
+    suppressPackageStartupMessages({
+        library(DelayedArray)
+        library(HDF5Array)
+    })
+
+    oldopt <- options(GSVA.memorymodel=list(maxblockvalues=10 * 100))
+    on.exit(options(oldopt), add=TRUE)
+    upb <- function(X, whdim)
+        GSVA:::.units_per_block(X, whdim, 1, 2^40, workermem=0)
+
+    ## 10 rows and 3000 columns, in chunks of 10 x 40 values: blocks of at
+    ## most 100 columns, of 80 columns aligned with the chunks, and of whole
+    ## chunks with chunks of 10 x 150 values
+    m <- matrix(0, nrow=10, ncol=3000)
+    checkIdentical(upb(m, 2L), 3000L)
+    H <- writeHDF5Array(m, chunkdim=c(10L, 40L))
+    checkIdentical(upb(H, 2L), 100L)
+    checkIdentical(ncol(GSVA:::.colgridsize(H, 1L, 2^40,
+                                            workermem=0)[[1L]]), 80L)
+    H <- writeHDF5Array(m, chunkdim=c(10L, 150L))
+    checkIdentical(upb(H, 2L), 150L)
+    ## binding two HDF5 datasets by columns, whose chunks are not known:
+    ## blocks of columns are limited, and blocks of rows are not
+    B <- cbind(writeHDF5Array(m[, 1:1500]), writeHDF5Array(m[, 1501:3000]))
+    checkTrue(is.null(GSVA:::.ondisk_chunkdim(B)))
+    checkIdentical(upb(B, 2L), 100L)
+    checkIdentical(upb(B, 1L), 10L)
+}
+
 ## the statistics of the rows of data stored in chunks wider than the blocks
 ## of columns that fit in memory are calculated through blocks of whole chunks
 ## read in bands of rows of the same size as the narrower blocks, rounded down
