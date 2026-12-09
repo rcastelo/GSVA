@@ -27,10 +27,10 @@
     ## memory in bytes that each R process takes outside the allocations of
     ## R, such as the memory that R releases but the process keeps, as
     ## measured in forked workers processing blocks of single-cell data stored
-    ## on disk: about 0.3 GB on Linux and about 0.45 GB on macOS, where an R
-    ## process reading blocks from an HDF5 file takes about 0.65 GB outside R,
-    ## including the buffers of 'diskreadmem'; by operating system, as given
-    ## by Sys.info(), with 'default' for the others
+    ## on disk: about 0.3 GB on Linux and about 0.45 GB on macOS, besides the
+    ## memory of 'diskreadmem' that a process processing blocks read from
+    ## disk takes; by operating system, as given by Sys.info(), with 'default'
+    ## for the others
     procextramem=c(Darwin=0.45 * 1024^3, default=0.3 * 1024^3),
 
     ## memory in bytes allocated by R in a new R session loading GSVA and the
@@ -39,11 +39,20 @@
     ## about 0.9 GB on Linux and about 1.05 GB on macOS
     newprocmem=0.6 * 1024^3,
 
-    ## memory in bytes that each R process takes outside R while it reads
-    ## blocks of input data from disk, such as the buffers of the HDF5 library
-    ## to decompress the chunks read: about 0.2 GB, measured on single-cell
-    ## data stored in chunks of about 1000 x 1000 values
-    diskreadmem=0.2 * 1024^3,
+    ## memory in bytes that each R process takes outside R while it processes
+    ## blocks of input data read from disk, such as the buffers of the HDF5
+    ## library to read and write them, and the memory that the process keeps
+    ## from one block to the next: the peak of the memory of a process ranking
+    ## blocks of 2,500 columns of single-cell data of about 12,000 genes
+    ## stored in the CSC layout, i.e., blocks of about 'maxblockvalues'
+    ## values, rose above its memory before the first block by about 0.8 GB
+    ## on macOS and about 0.5 GB on Linux, besides the memory of the blocks,
+    ## reaching that peak within the first 10 blocks and keeping it over 40
+    ## blocks, less in the row normalization and the scores, as measured with
+    ## one million cells and bm-gsva-blockmem.R in the benchmarking
+    ## repository; mostly while writing the ranks to disk. by operating system,
+    ## as 'procextramem'
+    diskreadmem=c(Darwin=0.7 * 1024^3, default=0.4 * 1024^3),
 
     ## memory in bytes per nonzero value of a block of sparse data read from
     ## disk as sparse with the HDF5Array package while it is read, including
