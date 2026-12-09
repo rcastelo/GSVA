@@ -49,9 +49,9 @@
     ## on macOS and about 0.5 GB on Linux, besides the memory of the blocks,
     ## reaching that peak within the first 10 blocks and keeping it over 40
     ## blocks, less in the row normalization and the scores, as measured with
-    ## one million cells and bm-gsva-blockmem.R in the benchmarking
-    ## repository; mostly while writing the ranks to disk. by operating system,
-    ## as 'procextramem'
+    ## one million cells and measure_disk_read_memory.R in inst/scripts;
+    ## mostly while writing the ranks to disk. by operating system, as
+    ## 'procextramem'
     diskreadmem=c(Darwin=0.7 * 1024^3, default=0.4 * 1024^3),
 
     ## memory in bytes per nonzero value of a block of sparse data read from
