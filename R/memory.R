@@ -394,10 +394,21 @@
 ## such as the memory that R releases but the process keeps, on this
 ## operating system, see 'procextramem' in .memory_model_defaults
 .proc_extra_mem <- function() {
-    pe <- .memory_model("procextramem")
-    os <- Sys.info()[["sysname"]]
+    .os_value(.memory_model("procextramem"))
+}
 
-    unname(if (os %in% names(pe)) pe[[os]] else pe[["default"]])
+## value for this operating system of a constant of the memory model given by
+## operating system, as given by Sys.info(), with 'default' for the others, or
+## a single value for all of them, e.g., when replaced with the option
+## 'GSVA.memorymodel', see .memory_model()
+.os_value <- function(x) {
+    os <- Sys.info()[["sysname"]]
+    if (os %in% names(x))
+        return(unname(x[[os]]))
+    if ("default" %in% names(x))
+        return(unname(x[["default"]]))
+
+    unname(x[[1L]])
 }
 
 ## memory in bytes that each worker forked from this R process, such as those
@@ -447,11 +458,11 @@
     forkcopy[if (inmemory) 1L else length(forkcopy)] * sessionmem
 }
 
-## memory in bytes that each R process takes outside R while it reads blocks
-## of input data from disk, such as the buffers of the HDF5 library to
-## decompress the chunks read, see 'diskreadmem' in .memory_model_defaults
+## memory in bytes that each R process takes outside R while it processes
+## blocks of input data read from disk, on this operating system, see
+## 'diskreadmem' in .memory_model_defaults
 .disk_read_mem <- function() {
-    .memory_model("diskreadmem")
+    .os_value(.memory_model("diskreadmem"))
 }
 
 ## memory in bytes that other objects keep allocated in the main R process
