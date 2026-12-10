@@ -71,10 +71,11 @@ one calibration run at a time.
 | `sparsereadbytes` | `measure_sparse_read_memory.sh` | Increase of the peak memory of the process while reading one block of columns as sparse from the CSC layout, per nonzero value of the block (`bytes_nz`) |
 | `densereadfactor` | `measure_sparse_read_memory.sh` | The same from the dense HDF5 dataset, whose chunks are decompressed into their dense form, relative to the size of the dense form of the block (`bytes_nz` / `dense_nz`) |
 | `maxparloaddensity` | `measure_input_load_time.R` | Fraction of nonzero values at which reading in parallel as sparse, whose time grows with the size of the sparse blocks, takes as long as reading as dense in one process |
+| `diskreadmem` | `measure_disk_read_memory.R` | Increase of the peak memory of one process running a step on 40 blocks read from disk, without parallel workers, above its memory before the first block, in the column ranks, where it is the largest, less the increase of the memory allocated by R (`R_USED`) |
 | `maxblockvalues` | `measure_block_width_time.R` | Number of values of the blocks of input data on disk, of forced widths, with which the time of every step stays close to the shortest one, with 100,000 and 1 million cells |
 | all | `validate_maxmem_sweep.sh -l`, or `validate_maxmem_sweep_slurm.sh` | Every run within a hard memory limit equal to its budget must complete |
 
-`newprocmem`, `diskreadmem`, `dgcassembly` and `plagedelayedextra` were
+`newprocmem`, `dgcassembly` and `plagedelayedextra` were
 measured in ad hoc runs and have no script yet.
 
 When the input stored in chunks of several columns, such as a dense HDF5
@@ -120,6 +121,13 @@ Rscript prepare_sparse_dense_data.R 0.06 300000
 
 # time of loading the input in one process and with 6 workers
 Rscript measure_input_load_time.R 100000 6 3
+
+# memory outside R of one process over the first 40 blocks of each step on one
+# million cells read from disk, one step per R process
+for step in norm ranks scores; do
+    Rscript measure_disk_read_memory.R 1000000 $step 40 10 \
+        > results/disk_read_memory_1e6_$step.csv
+done
 
 # time of each step with blocks of forced widths read from disk, with 10 workers
 Rscript measure_block_width_time.R 100000 250,500,1000,2500,5000,10000 3 10 \
