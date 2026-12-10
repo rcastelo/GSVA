@@ -4,9 +4,10 @@
 ## cells of the CSC data read from disk (ondisk="yes"), block by block, as each
 ## parallel worker of GSVA does with its blocks. it calibrates 'diskreadmem',
 ## see README.md: the increase of the peak memory of the process above its
-## memory before the first block, which in the steps of GSVA reached its
-## maximum within the first 10 blocks and kept it afterwards, the largest one
-## in the column ranks, mostly while writing the ranks to disk. the input of
+## memory before the first block, less the increase of the memory allocated by
+## R, which in the steps of GSVA reached its maximum within the first 10
+## blocks and kept it afterwards, the largest one in the column ranks, mostly
+## while writing the ranks to disk. the input of
 ## the step is calculated beforehand with [workers] parallel workers and the
 ## widths of GSVA, and the step runs without them (SerialParam()) on its first
 ## [nblocks] blocks, with the blocks of GSVA for data on disk under a budget
@@ -21,7 +22,12 @@
 ## before the step. on macOS, the peak since the process started cannot be
 ## reset, so that PROC_MAX includes the peaks before the step, and the
 ## increase is only measured when the step reaches a higher one. at the end,
-## it reports that increase in GB. run it from the calibration directory, one
+## it reports in GB that increase, the largest increase of R_USED above its
+## value before the first block, and their difference, which estimates
+## 'diskreadmem'. R_USED is measured after a garbage collection, so that it
+## gives the memory that R keeps from one block to the next, while the memory
+## that R allocates for each block, which the memory model charges separately,
+## is part of the peak and remains in the difference, leaving a margin. run it from the calibration directory, one
 ## step per R process, so that the memory of a step does not carry over to the
 ## next one, e.g.:
 ##   for step in norm ranks scores; do
@@ -160,11 +166,16 @@ res <- tryCatch(switch(step,
 unlink(dumpdir, recursive=TRUE)
 
 ## increase of the peak memory of the process above its memory before the
-## first block
+## first block, of the memory allocated by R, and their difference, in GB
 m <- do.call(rbind, lines)
 if (os == "Darwin" && m[nrow(m), 4] <= m[1, 4])
     message("the step did not reach the peak of the process before it, ",
             "of ", sprintf("%.2f", m[1, 4] / 1024^2), " GiB")
-message(sprintf(paste("blocks %d, increase of the peak memory of the process",
-                      "above its memory before the first block: %.2f GB"),
-                nrow(m) - 1L, (m[nrow(m), 4] - m[1, 3]) * 1024 / 1e9))
+gb <- function(kib) kib * 1024 / 1e9
+procinc <- gb(m[nrow(m), 4] - m[1, 3])
+rinc <- gb(max(m[, 2]) - m[1, 2])
+message(sprintf(paste("blocks %d, increase above the memory before the first",
+                      "block of the peak memory of the process: %.2f GB, of",
+                      "the memory allocated by R: %.2f GB, difference",
+                      "(diskreadmem): %.2f GB"),
+                nrow(m) - 1L, procinc, rinc, procinc - rinc))

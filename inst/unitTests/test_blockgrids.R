@@ -735,7 +735,7 @@ test_memoryModelOption <- function() {
     ## constants by operating system, with 'default' for the others
     darwin <- Sys.info()[["sysname"]] == "Darwin"
     checkEqualsNumeric(GSVA:::.disk_read_mem(),
-                       (if (darwin) 0.7 else 0.4) * 1024^3)
+                       (if (darwin) 0.85 else 0.6) * 1024^3)
     checkEqualsNumeric(GSVA:::.os_value(c(NotAnOS=1, default=2)), 2)
 
     options(GSVA.memorymodel=list(memfractionR=0.6, diskreadmem=1e8,
