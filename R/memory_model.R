@@ -52,8 +52,8 @@
     ## within the first 20 to 25 blocks on Linux, and by about 0.55 GB and
     ## 0.3 GB, respectively, in the row normalization and by 0.2 GB and
     ## 0.05 GB in the scores, as measured with one million cells and
-    ## measure_disk_read_memory.R in inst/scripts. by operating system, as
-    ## 'procextramem'
+    ## measure_disk_read_memory.R in inst/scripts; by operating system, as
+    ## given by Sys.info(), with 'default' for the others
     diskreadmem=c(Darwin=0.85 * 1024^3, default=0.6 * 1024^3),
 
     ## memory in bytes per nonzero value of a block of sparse data read from
