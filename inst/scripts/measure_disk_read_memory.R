@@ -6,10 +6,9 @@
 ## see README.md: the increase of the peak memory of the process above its
 ## memory before the first block, less the increase of the memory allocated by
 ## R, which in the steps of GSVA reached its maximum within the first 10
-## blocks and kept it afterwards, the largest one in the column ranks, mostly
-## while writing the ranks to disk. the input of
-## the step is calculated beforehand with [workers] parallel workers and the
-## widths of GSVA, and the step runs without them (SerialParam()) on its first
+## blocks and kept it afterwards, the largest one in the row normalization.
+## the input of the step is calculated beforehand with [workers] parallel
+## workers and the widths of GSVA, and the step runs without them (SerialParam()) on its first
 ## [nblocks] blocks, with the blocks of GSVA for data on disk under a budget
 ## [maxmem] large enough not to narrow them. after each block, it writes a CSV
 ## line with the memory in KiB allocated by R in this process after a garbage
