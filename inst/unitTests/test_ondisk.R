@@ -329,8 +329,11 @@ test_load_sparse_by_blocks_bp <- function() {
     gb <- 1024^3
     oldopt <- options(GSVA.workermem=gb)
     on.exit(options(oldopt), add=TRUE)
+    ## between whole numbers of blocks, since the memory of the workers need
+    ## not be a whole number of bytes, and rounding could leave one block less
     procs <- 4 * GSVA:::.block_worker_mem(h, 2L)$workermem
-    checkIdentical(GSVA:::.load_workers(h, 10L, procs + 2 * gb, gb, bp), 2L)
+    checkIdentical(GSVA:::.load_workers(h, 10L, procs + 2.5 * gb, gb, bp),
+                   2L)
     checkIdentical(GSVA:::.load_workers(h, 10L, procs + 9 * gb, gb, bp), 4L)
     checkIdentical(GSVA:::.load_workers(h, 10L, procs + 1.5 * gb, gb, bp),
                    1L)
@@ -339,8 +342,8 @@ test_load_sparse_by_blocks_bp <- function() {
     if (.Platform$OS.type != "windows") {
         bp <- .without_core_limit(MulticoreParam(workers=4))
         procs <- 4 * (gb + GSVA:::.disk_read_mem())
-        checkIdentical(GSVA:::.load_workers(h, 10L, procs + 2 * gb, gb, bp),
-                       2L)
+        checkIdentical(GSVA:::.load_workers(h, 10L, procs + 2.5 * gb, gb,
+                                            bp), 2L)
     }
 }
 
