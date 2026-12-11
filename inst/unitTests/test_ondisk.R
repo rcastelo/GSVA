@@ -474,6 +474,43 @@ test_h5file_seeds <- function() {
     checkTrue(h5file(GSVA:::.h5file_seeds_to_paths(x, SerialParam(), 1L)))
 }
 
+test_h5_csc_append <- function() {
+
+    message("Running unit tests for writing sparse blocks in CSC layout")
+
+    suppressPackageStartupMessages({
+        library(Matrix)
+        library(HDF5Array)
+    })
+
+    ## blocks of columns of different widths, some without nonzero values,
+    ## written in chunks shorter and longer than their nonzero values, so that
+    ## the values left over from a block complete a chunk with the first ones
+    ## of the next block, or not, and the whole chunks of a block are written
+    ## after those first values
+    set.seed(123)
+    for (int in c(FALSE, TRUE)) {
+        m <- rsparsematrix(50, 300, density=0.2)
+        m[, 101:120] <- 0
+        if (int)
+            m@x <- round(m@x * 100)
+        cuts <- c(0, 1, 30, 100, 120, 121, 250, 300)
+        expected <- unname(as.matrix(m))
+        if (int)
+            storage.mode(expected) <- "integer"
+        for (chunk in c(7, 100, 5000)) {
+            f <- tempfile(fileext=".h5")
+            st <- GSVA:::.h5_csc_create(f, int, chunk=chunk)
+            for (k in seq_len(length(cuts) - 1L))
+                st <- GSVA:::.h5_csc_append(st, m[, (cuts[k] + 1):cuts[k + 1],
+                                                   drop=FALSE])
+            GSVA:::.h5_csc_close(st, dim(m))
+            checkIdentical(as.matrix(H5SparseMatrix(f, "matrix")), expected)
+            unlink(f)
+        }
+    }
+}
+
 test_load_dense_bp <- function() {
 
     message("Running unit tests for loading on-disk data as dense in parallel")
