@@ -248,15 +248,22 @@ importFrom(methods,
 )
 importFrom(parallel,detectCores)
 importFrom(rhdf5,
+  H5Dclose,
+  H5Dget_space,
+  H5Dopen,
+  H5Dset_extent,
+  H5Dwrite,
   H5Fclose,
   H5Fopen,
+  H5Sclose,
+  H5Screate_simple,
+  H5Sselect_hyperslab,
   H5Sunlimited,
   h5createDataset,
   h5createFile,
   h5createGroup,
   h5ls,
   h5read,
-  h5set_extent,
   h5write
 )
 importFrom(sparseMatrixStats,

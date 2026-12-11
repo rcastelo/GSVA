@@ -915,21 +915,38 @@ BLOCK_FUN_WRAPPER <- function(block, WRAPPED_FUN, ...) {
          chunk=chunk, x=if (int) integer(0) else double(0), i=integer(0))
 }
 
-## write in the CSC layout the first 'n' nonzero values buffered in 'st', the
-## state of the appending, see .h5_csc_append(), returning it updated
-#' @importFrom rhdf5 h5set_extent h5write
-.h5_csc_flush <- function(st, n) {
+## write the 'n' values of the vector 'v' that follow its first 'from' ones
+## at the end of the resizable dataset 'name' of the HDF5 file 'fname', which
+## holds 'at' values, extending it. the values are selected in 'v' through a
+## hyperslab of its dataspace, so that HDF5 reads them from the memory of 'v'
+## itself, while h5write() would need a copy of them in a vector of their own
+#' @importFrom rhdf5 H5Fopen H5Fclose H5Dopen H5Dclose H5Dset_extent
+#' @importFrom rhdf5 H5Dget_space H5Screate_simple H5Sselect_hyperslab
+#' @importFrom rhdf5 H5Sclose H5Dwrite
+.h5_csc_write <- function(fname, name, v, from, n, at) {
+    fid <- H5Fopen(fname)
+    on.exit(H5Fclose(fid))
+    did <- H5Dopen(fid, name)
+    on.exit(H5Dclose(did), add=TRUE, after=FALSE)
+    H5Dset_extent(did, at + n)
+    fsid <- H5Dget_space(did)
+    on.exit(H5Sclose(fsid), add=TRUE, after=FALSE)
+    H5Sselect_hyperslab(fsid, start=at + 1, count=n)
+    msid <- H5Screate_simple(length(v))
+    on.exit(H5Sclose(msid), add=TRUE, after=FALSE)
+    H5Sselect_hyperslab(msid, start=from + 1, count=n)
+    H5Dwrite(did, v, h5spaceMem=msid, h5spaceFile=fsid)
+}
+
+## write in the CSC layout the 'n' nonzero values and row indices of the
+## vectors 'x' and 'i' that follow their first 'from' ones, given the state of
+## the appending 'st', see .h5_csc_append(), returning it updated
+.h5_csc_flush <- function(st, x, i, from, n) {
     if (n > 0) {
-        data <- paste0(st$group, "/data")
-        indices <- paste0(st$group, "/indices")
-        h5set_extent(st$fname, data, st$written + n)
-        h5write(st$x[seq_len(n)], st$fname, data, start=st$written + 1,
-                count=n)
-        h5set_extent(st$fname, indices, st$written + n)
-        h5write(st$i[seq_len(n)], st$fname, indices, start=st$written + 1,
-                count=n)
-        st$x <- st$x[-seq_len(n)]
-        st$i <- st$i[-seq_len(n)]
+        .h5_csc_write(st$fname, paste0(st$group, "/data"), x, from, n,
+                      st$written)
+        .h5_csc_write(st$fname, paste0(st$group, "/indices"), i, from, n,
+                      st$written)
         st$written <- st$written + n
     }
     st
@@ -937,25 +954,49 @@ BLOCK_FUN_WRAPPER <- function(block, WRAPPED_FUN, ...) {
 
 ## append to the CSC layout the nonzero values of the sparse block of columns
 ## 'res', given the state of the appending 'st', see .h5_csc_create(),
-## returning it updated. the nonzero values are buffered and written in whole
-## chunks, because the HDF5 library does not reuse the space of compressed
-## chunks written again, which makes files grow several times their size
+## returning it updated. the nonzero values are written in whole chunks,
+## because the HDF5 library does not reuse the space of compressed chunks
+## written again, which makes files grow several times their size, and the
+## ones left over, fewer than a chunk, are kept in 'st' until the next block
+## completes their chunk. the whole chunks of the block are written directly
+## from its vectors, see .h5_csc_write(), so that only the values left over
+## are copied: copying all the values of each block into a buffer made each
+## process take about 0.5 GB more on macOS, besides the memory allocated by R,
+## while ranking blocks of 2,500 columns of one million cells, memory that the
+## allocator of the C library kept for reuse, see 'diskreadmem' in
+## .memory_model_defaults
 .h5_csc_append <- function(st, res) {
     res <- as(res, "CsparseMatrix") ## nonzero values sorted by column
-    st$x <- c(st$x, if (st$int) as.integer(res@x) else as.double(res@x))
-    st$i <- c(st$i, res@i)
+    x <- if (st$int) as.integer(res@x) else as.double(res@x)
+    i <- res@i
     st$indptr <- c(st$indptr, res@p[-1L] + st$nnz)
-    st$nnz <- st$nnz + length(res@i)
-    .h5_csc_flush(st, floor(length(st$x) / st$chunk) * st$chunk)
+    st$nnz <- st$nnz + length(i)
+    from <- 0
+    if (length(st$x) > 0) { ## the values left over and the first ones of
+                            ## the block complete a chunk
+        k <- min(st$chunk - length(st$x), length(x))
+        st$x <- c(st$x, x[seq_len(k)])
+        st$i <- c(st$i, i[seq_len(k)])
+        from <- k
+        if (length(st$x) < st$chunk)
+            return(st)
+        st <- .h5_csc_flush(st, st$x, st$i, 0, st$chunk)
+    }
+    n <- floor((length(x) - from) / st$chunk) * st$chunk
+    st <- .h5_csc_flush(st, x, i, from, n)
+    rest <- seq.int(from + n + 1, length.out=length(x) - from - n)
+    st$x <- x[rest]
+    st$i <- i[rest]
+    st
 }
 
-## write the nonzero values left in the buffer, the column pointers and the
+## write the nonzero values left over, the column pointers and the
 ## dimensions 'dims' of the CSC layout, given the state of the appending 'st',
 ## see .h5_csc_append()
 #' @importFrom rhdf5 h5createDataset h5write
 #' @importFrom HDF5Array getHDF5DumpCompressionLevel
 .h5_csc_close <- function(st, dims) {
-    st <- .h5_csc_flush(st, length(st$x))
+    st <- .h5_csc_flush(st, st$x, st$i, 0, length(st$x))
     indptr <- st$indptr
     if (max(indptr) <= .Machine$integer.max)
         indptr <- as.integer(indptr)
