@@ -137,8 +137,7 @@ Rscript measure_block_width_time.R 100000 250,500,1000,2500,5000,10000 3 10 \
 ## Memory profiler
 
 The scripts measure the memory with
-[benchmemtime](https://github.com/rcastelo/benchmemtime), derived from
-[cgmemtime](https://github.com/gsauthof/cgmemtime), which reports the peak
+[benchmemtime](https://github.com/rcastelo/benchmemtime), which reports the peak
 memory of a command together with all its descendant processes, such as the
 parallel workers of R, on Linux and macOS, samples it to find the peak of each
 step, and can kill the command when it exceeds a hard memory limit, as a
