@@ -329,8 +329,11 @@ test_load_sparse_by_blocks_bp <- function() {
     gb <- 1024^3
     oldopt <- options(GSVA.workermem=gb)
     on.exit(options(oldopt), add=TRUE)
+    ## between whole numbers of blocks, since the memory of the workers need
+    ## not be a whole number of bytes, and rounding could leave one block less
     procs <- 4 * GSVA:::.block_worker_mem(h, 2L)$workermem
-    checkIdentical(GSVA:::.load_workers(h, 10L, procs + 2 * gb, gb, bp), 2L)
+    checkIdentical(GSVA:::.load_workers(h, 10L, procs + 2.5 * gb, gb, bp),
+                   2L)
     checkIdentical(GSVA:::.load_workers(h, 10L, procs + 9 * gb, gb, bp), 4L)
     checkIdentical(GSVA:::.load_workers(h, 10L, procs + 1.5 * gb, gb, bp),
                    1L)
@@ -339,8 +342,8 @@ test_load_sparse_by_blocks_bp <- function() {
     if (.Platform$OS.type != "windows") {
         bp <- .without_core_limit(MulticoreParam(workers=4))
         procs <- 4 * (gb + GSVA:::.disk_read_mem())
-        checkIdentical(GSVA:::.load_workers(h, 10L, procs + 2 * gb, gb, bp),
-                       2L)
+        checkIdentical(GSVA:::.load_workers(h, 10L, procs + 2.5 * gb, gb,
+                                            bp), 2L)
     }
 }
 
@@ -472,6 +475,43 @@ test_h5file_seeds <- function() {
     checkException(GSVA:::.h5file_seeds_to_paths(x, SnowParam(2), 2L),
                    silent=TRUE)
     checkTrue(h5file(GSVA:::.h5file_seeds_to_paths(x, SerialParam(), 1L)))
+}
+
+test_h5_csc_append <- function() {
+
+    message("Running unit tests for writing sparse blocks in CSC layout")
+
+    suppressPackageStartupMessages({
+        library(Matrix)
+        library(HDF5Array)
+    })
+
+    ## blocks of columns of different widths, some without nonzero values,
+    ## written in chunks shorter and longer than their nonzero values, so that
+    ## the values left over from a block complete a chunk with the first ones
+    ## of the next block, or not, and the whole chunks of a block are written
+    ## after those first values
+    set.seed(123)
+    for (int in c(FALSE, TRUE)) {
+        m <- rsparsematrix(50, 300, density=0.2)
+        m[, 101:120] <- 0
+        if (int)
+            m@x <- round(m@x * 100)
+        cuts <- c(0, 1, 30, 100, 120, 121, 250, 300)
+        expected <- unname(as.matrix(m))
+        if (int)
+            storage.mode(expected) <- "integer"
+        for (chunk in c(7, 100, 5000)) {
+            f <- tempfile(fileext=".h5")
+            st <- GSVA:::.h5_csc_create(f, int, chunk=chunk)
+            for (k in seq_len(length(cuts) - 1L))
+                st <- GSVA:::.h5_csc_append(st, m[, (cuts[k] + 1):cuts[k + 1],
+                                                   drop=FALSE])
+            GSVA:::.h5_csc_close(st, dim(m))
+            checkIdentical(as.matrix(H5SparseMatrix(f, "matrix")), expected)
+            unlink(f)
+        }
+    }
 }
 
 test_load_dense_bp <- function() {

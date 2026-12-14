@@ -42,19 +42,19 @@
     ## memory in bytes that each R process takes outside R while it processes
     ## blocks of input data read from disk, such as the buffers of the HDF5
     ## library to read and write them, and the memory that the process keeps
-    ## from one block to the next: the peak of the memory of a process ranking
-    ## blocks of 2,500 columns of single-cell data of about 12,000 genes
-    ## stored in the CSC layout, i.e., blocks of about 'maxblockvalues'
-    ## values, rose above its memory before the first block, less the increase
-    ## of the memory allocated by R, by about 0.85 GB on macOS and about
-    ## 0.57 GB on Linux over 40 blocks, mostly while writing the ranks to
-    ## disk, reaching most of it within the first 10 blocks on macOS and
-    ## within the first 20 to 25 blocks on Linux, and by about 0.55 GB and
-    ## 0.3 GB, respectively, in the row normalization and by 0.2 GB and
+    ## from one block to the next: the peak of the memory of a process
+    ## calculating the row statistics of the row normalization on blocks of
+    ## 2,500 columns of single-cell data of about 12,000 genes stored in the
+    ## CSC layout, i.e., blocks of about 'maxblockvalues' values, rose above
+    ## its memory before the first block, less the increase of the memory
+    ## allocated by R, by about 0.55 GB on macOS and about 0.31 GB on Linux,
+    ## reaching it within the first 10 blocks and keeping it over 40 blocks,
+    ## and by about 0.4 GB and 0.19 GB, respectively, in the column ranks,
+    ## writing them to disk, see .h5_csc_append(), and by 0.22 GB and
     ## 0.05 GB in the scores, as measured with one million cells and
     ## measure_disk_read_memory.R in inst/scripts; by operating system, as
     ## given by Sys.info(), with 'default' for the others
-    diskreadmem=c(Darwin=0.85 * 1024^3, default=0.6 * 1024^3),
+    diskreadmem=c(Darwin=0.55 * 1024^3, default=0.35 * 1024^3),
 
     ## memory in bytes per nonzero value of a block of sparse data read from
     ## disk as sparse with the HDF5Array package while it is read, including
