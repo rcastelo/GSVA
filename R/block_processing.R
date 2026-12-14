@@ -924,7 +924,7 @@ BLOCK_FUN_WRAPPER <- function(block, WRAPPED_FUN, ...) {
 #' @importFrom rhdf5 H5Dget_space H5Screate_simple H5Sselect_hyperslab
 #' @importFrom rhdf5 H5Sclose H5Dwrite
 .h5_csc_write <- function(fname, name, v, from, n, at) {
-    fid <- H5Fopen(fname)
+    fid <- H5Fopen(fname, flags="H5F_ACC_RDWR")
     on.exit(H5Fclose(fid))
     did <- H5Dopen(fid, name)
     on.exit(H5Dclose(did), add=TRUE, after=FALSE)
