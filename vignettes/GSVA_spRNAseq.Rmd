@@ -92,52 +92,57 @@ specific support consists of the following features:
 
 In what follows, we will illustrate the use of GSVA on a publicly available
 spatial transcriptomics transcriptomics data set published by
-@maynard2021transcriptome, which is available through the `r Biocpkg("spatialLIBD")`
-package, and which contains 12 samples of human dorsolateral prefrontal cortex
-(DLPFC) tissue.
+@maynard2021transcriptome, which is available through the
+`r Biocpkg("STexampleData")` experiment data package, and which contains one of
+the 12 samples of human dorsolateral prefrontal cortex (DLPFC) tissue described
+in that publication, concretely the sample with identifier `151673`.
 
 # Import data
 
-We import the DLPFC data using the `r Biocpkg("spatialLIBD")` package, as a
-`r Biocpkg("SpatialExperiment")` object, following the instructions at
-http://research.libd.org/spatialLIBD/articles/spatialLIBD.html.
+We import the DLPFC data sample `151673` using the `r Biocpkg("STexampleData")`
+package, as a `r Biocpkg("SpatialExperiment")` object, calling the function
+`Visium_humanDLPFC()`.
 
 ```{r, message=FALSE, warning=FALSE}
 library(SpatialExperiment)
-library(ExperimentHub)
-library(spatialLIBD)
+library(STexampleData)
 
-ehub <- ExperimentHub()
-spe <- fetch_data(type="spe", eh=ehub)
+spe <- Visium_humanDLPFC()
 ```
-Note that this data set contains 12 samples.
+Note that while the full DLPFC data set contains 12 samples, here we only have
+one of them consisting of `r nrow(spe)` genes and `r ncol(spe)` spots.
 
 ```{r}
+dim(spe)
 table(spe$sample_id)
 ```
-For the purpose of speeding up processing this vignette, we will analyze here
-only the sample with identifier `151673`.
+There is an indicator column called `in_tissue` for identifying spots
+overlapping the tissue, we will discard those spots without that overlap.
 
 ```{r}
-spe <- spe[, spe$sample_id == "151673"]
+table(spe$in_tissue)
+spe <- spe[, spe$in_tissue == 1L]
 dim(spe)
 ```
-There is an indicator column called `in_tissue` for identifying spots
-overlapping the tissue, but apparently all spots have such a condition.
-
-```{r}
-stopifnot(all(colData(spe)$in_tissue))
-```
-The column data includes a column called `spatialLIBD` with anatomically
+The column data includes a column called `ground_truth` with anatomically
 annotated groups of spots (six cortical layers from the grey matter and the
 white matter). This annotation is apparently missing for a small number of
-spots, we are going to discard those spots.
+spots, which we are going to discard.
 
 ```{r}
-table(colData(spe)$spatialLIBD, useNA="always")
-spe <- spe[, !is.na(colData(spe)$spatialLIBD)]
+table(spe$ground_truth, useNA="always")
+spe <- spe[, !is.na(spe$ground_truth)]
 dim(spe)
-table(colData(spe)$spatialLIBD, useNA="always")
+```
+To facilitate later the visualization of the annotated layers, we will convert
+the `ground_truth` column into a factor and shorten its level names to
+`L1`, `L2`, `L3`, `L4`, `L5`, `L6` and `WM`.
+
+
+```{r}
+spe$ground_truth <- factor(spe$ground_truth)
+levels(spe$ground_truth) <- gsub("ayer", "", levels(spe$ground_truth))
+table(spe$ground_truth, useNA="always")
 ```
 
 # Quality control and pre-processing
@@ -243,8 +248,8 @@ library(patchwork)
 library(RColorBrewer)
 
 ctpal <- colorRampPalette(brewer.pal(9, "Set1"))(nlevels(es$cellType))
-plts <- list(plotVisium(spe, point_size=0.60, facets=NULL, annotate="spatialLIBD",
-                        pal=brewer.pal(nlevels(spe$spatialLIBD), "Set1")) +
+plts <- list(plotVisium(spe, point_size=0.60, facets=NULL, annotate="ground_truth",
+                        pal=brewer.pal(nlevels(spe$ground_truth), "Set1")) +
              labs(tag="a"),
              plotVisium(es, assay="es", point_size=0.60, facets=NULL,
                         annotate="cellType",
