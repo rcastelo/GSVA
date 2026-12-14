@@ -9,3 +9,4 @@
 ^src/.*\.o$
 ^src/.*\.so$
 ^src/cuda/.*\.d$
+LICENSE
