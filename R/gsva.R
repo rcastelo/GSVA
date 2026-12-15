@@ -1232,14 +1232,21 @@ gsvaColRanks <- function(rowNormExprData,
     maxmem <- .check_maxmem(param, assay="gsvarnorm", maxmem=maxmem,
                             verbose=verbose)
     mf <- .step_mem_factors("colranks", dataMatrix)
+    ## sparse input held in main memory as an SVT_SparseMatrix object is
+    ## ranked in this R process, without the parallel workers of BPPARAM,
+    ## which still load it from disk, see .ranks_bpparam()
     ondisk <- .check_ondisk(param, assay="gsvarnorm",
                             first=first, last=last, whdim=2,
                             recompute_nzcount=FALSE, maxmem=maxmem,
-                            verbose=verbose, mf=mf, BPPARAM=BPPARAM)
+                            verbose=verbose, mf=mf,
+                            BPPARAM=.ranks_bpparam(dataMatrix, BPPARAM))
+    rnkBPPARAM <- .ranks_bpparam(dataMatrix, BPPARAM,
+                                 inmemory=!is(dataMatrix, "DelayedArray") ||
+                                          !ondisk)
     container <- .input_held_mem(param)
     shared <- .input_shared_mem(param)
-    .check_step_mem(dataMatrix, 2L, first, last, ondisk, mf, BPPARAM, maxmem,
-                    container=container, shared=shared)
+    .check_step_mem(dataMatrix, 2L, first, last, ondisk, mf, rnkBPPARAM,
+                    maxmem, container=container, shared=shared)
     .hold_input_mem(dataMatrix, 2L, first, last, container, shared=shared)
 
     dataMatrix <- .check_sparse_load_input_expr(dataMatrix, "GSVA",
@@ -1251,7 +1258,7 @@ gsvaColRanks <- function(rowNormExprData,
         sparse <- FALSE
 
     gsvarnks <- .compute_gsva_ranks(Z=dataMatrix, sparse=sparse,
-                                    verbose=verbose, BPPARAM=BPPARAM,
+                                    verbose=verbose, BPPARAM=rnkBPPARAM,
                                     maxmem=maxmem, ondisk=ondisk,
                                     density=.input_density(param,
                                                            "gsvarnorm"))
@@ -2062,6 +2069,28 @@ compute.col.ranks <- function(Z, ties.method="last", drop.sparsity=FALSE,
     .release_block_mem(ncol(Z)) ## allocated by the rank calculations
 
     return(R)
+}
+
+## parallel back-end with which the column ranks of the matrix 'X' are
+## calculated: sparse input other than a dgCMatrix object, held in main
+## memory ('inmemory=TRUE') as an SVT_SparseMatrix object, which is the case
+## of such input on disk once loaded in main memory, is ranked in this R
+## process, without the parallel workers of 'BPPARAM'. a full collection of
+## garbage in a forked worker, which R eventually runs in workers ranking many
+## blocks, copies the memory page of each vector of the columns of that
+## object, about the whole object with memory pages of 16 KiB, see
+## .release_block_mem() and .fork_copied_mem(), while the ranks calculated in
+## C, see .colRanks_SVT_SparseMatrix(), take in this process about twice the
+## time of 10 forked workers and about half their memory, e.g., 13 s and 21 GB
+## against 7 s and 43 GB with 500,000 cells, as measured on macOS
+#' @importFrom BiocParallel SerialParam bpprogressbar
+#' @importFrom S4Arrays is_sparse
+.ranks_bpparam <- function(X, BPPARAM, inmemory=TRUE) {
+    if (inmemory && is_sparse(X) && !is(X, "dgCMatrix") &&
+        !is.null(BPPARAM) && !is(BPPARAM, "SerialParam"))
+        return(SerialParam(progressbar=bpprogressbar(BPPARAM)))
+
+    BPPARAM
 }
 
 #' @importFrom cli cli_alert_info
