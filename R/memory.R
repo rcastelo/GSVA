@@ -349,25 +349,22 @@
     used
 }
 
-## release the memory that the calculations on a block of 'ncols' columns
-## have allocated and no longer need. an R process that is not a worker
-## forked from the one that loaded GSVA does a full collection of garbage
-## after blocks of more than 10000 columns. a worker forked from it, such as
-## those of a MulticoreParam object, collects instead only the youngest
-## generation, after every block: a full collection would write to the memory
-## pages of every object that it shares with the main R process, which the
-## worker would then copy, e.g., about the whole 4.5 GB of an R session
-## holding the ranks of 100,000 cells, in each of 4 workers scoring them,
-## while collecting the youngest generation does not walk those objects.
-## without it, the memory of the blocks of a forked worker piles up until R
-## collects it, at a threshold that the worker inherits from the main R
-## process, which grows with the data that this one holds: e.g., each of 10
-## workers ranking 200,000 cells held in main memory took about 3.2 GB, and
-## about 1.1 GB with this collection, as measured on macOS
+## release, with a full collection of garbage, the memory that the
+## calculations on a block of 'ncols' columns, more than 10000, have allocated
+## and no longer need, only in an R process that is not a worker forked from
+## the one that loaded GSVA, such as those of a MulticoreParam object: a full
+## collection in a forked worker writes to the memory pages of every object
+## that it shares with the main R process, which the worker then copies, e.g.,
+## about the whole 4.5 GB of an R session holding the ranks of 100,000 cells,
+## in each of 4 workers scoring them, while the memory it would release goes
+## back to the system anyway when the worker ends. a forked worker does not
+## collect even the youngest generation, with gc(full=FALSE), because R also
+## runs then full collections: the first one in a worker forked from a process
+## holding an SVT_SparseMatrix object of 1.25 GB copied the whole object, and
+## collecting it after each block gave 10 workers ranking 500,000 cells held
+## in main memory, in about 200 blocks each, a peak of about 150 GB, on macOS
 .release_block_mem <- function(ncols) {
-    if (!identical(Sys.getpid(), gsva_global$pid))
-        invisible(gc(full=FALSE))
-    else if (ncols > 10000)
+    if (ncols > 10000 && identical(Sys.getpid(), gsva_global$pid))
         invisible(gc())
 }
 
@@ -451,10 +448,13 @@
 ## that allocate little memory, as when scoring gene sets, rarely collect
 ## garbage and copy almost nothing, while workers ranking the columns of
 ## 100,000 cells held in main memory took besides about 0.17 times the memory
-## of the main R process, as measured on Linux and macOS, which, without full
-## collections in them, was the memory of their blocks piling up until R
-## collected it, before they collected the youngest generation after each
-## block, see .release_block_mem(). workers
+## of the main R process, as measured on Linux and macOS, where GSVA does not
+## collect garbage itself in forked workers, see .release_block_mem(): the
+## memory of their blocks, which piles up until R collects it, at a threshold
+## that the workers inherit from the main R process, and which grows with the
+## data that this one holds. workers running long enough to have R run a
+## full collection copy besides the memory pages of every object, as did the
+## workers ranking one million cells held in main memory on Linux. workers
 ## calculating the row ECDFs of 100,000 cells held in main memory as an
 ## SVT_SparseMatrix object, which take longer, ran full collections at about
 ## the same time and copied almost the whole memory of the main R process,
