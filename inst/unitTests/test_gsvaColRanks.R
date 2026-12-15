@@ -400,4 +400,15 @@ test_colRanksSVT <- function() {
     X <- as(matrix(0, nrow=3, ncol=2), "SVT_SparseMatrix")
     checkIdentical(as.matrix(GSVA:::.colRanks_SVT_SparseMatrix(X)),
                    matrix(0L, nrow=3, ncol=2))
+
+    ## sparse input held in main memory as an SVT_SparseMatrix object is
+    ## ranked without parallel workers, unlike a dgCMatrix object, a dense
+    ## matrix or sparse input processed from disk
+    bp <- BiocParallel::SnowParam(workers=2)
+    X <- as(xd, "SVT_SparseMatrix")
+    checkTrue(is(GSVA:::.ranks_bpparam(X, bp), "SerialParam"))
+    checkIdentical(GSVA:::.ranks_bpparam(X, bp, inmemory=FALSE), bp)
+    checkIdentical(GSVA:::.ranks_bpparam(as(xd, "dgCMatrix"), bp), bp)
+    checkIdentical(GSVA:::.ranks_bpparam(xd, bp), bp)
+    checkIdentical(GSVA:::.ranks_bpparam(X, NULL), NULL)
 }

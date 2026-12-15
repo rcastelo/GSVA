@@ -749,5 +749,5 @@ test_memoryModelOption <- function() {
                                    dgc=FALSE)
     checkEqualsNumeric(mf$sparsedisk$workfactor, 20)
     checkEqualsNumeric(mf$sparsedisk$outfactor, 0.7)
-    checkEqualsNumeric(mf$workfactor, 7)
+    checkEqualsNumeric(mf$workfactor, 3)
 }

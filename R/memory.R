@@ -862,23 +862,29 @@
         if (densify && clr) ## dense CLR, see gsvaRowNorm()
             mf$assembly <- 2
         eltbytes <- if (st$int) 4 else 8
+        ## sparse input other than a dgCMatrix object is ranked in main
+        ## memory in this R process, see .ranks_bpparam()
+        svtranks <- st$step == "colranks" && sparse && !dgc
+        inworkers <- if (svtranks) 0L else nworkers
         inmemory <- ondisk == "no"
         if (ondisk == "auto")
             inmemory <- .step_mem_need(dims, insize, st$whdim, eltbytes,
-                                       sparse, TRUE, mf, nworkers, held,
+                                       sparse, TRUE, mf, inworkers, held,
                                        densify,
-                                       .sends_blocks(TRUE, BPPARAM, nworkers),
+                                       .sends_blocks(TRUE, BPPARAM, inworkers),
                                        permem=permem,
                                        forked=.forked_workers(BPPARAM)) <=
                         maxmem
+        stepworkers <- if (inmemory) inworkers else nworkers
         stepheld <- held + if (inres && !inmemory) insize else 0
         ## the steps processing their input from disk write their output to
         ## disk block by block, see gsvaRowNorm(), gsvaColRanks() and
         ## gsvaColScores()
         stepneed <- .step_mem_need(dims, insize, st$whdim, eltbytes,
-                                   sparse, inmemory, mf, nworkers, stepheld,
-                                   densify,
-                                   .sends_blocks(inmemory, BPPARAM, nworkers),
+                                   sparse, inmemory, mf, stepworkers,
+                                   stepheld, densify,
+                                   .sends_blocks(inmemory, BPPARAM,
+                                                 stepworkers),
                                    permem=permem,
                                    forked=.forked_workers(BPPARAM),
                                    sinkout=!inmemory)
