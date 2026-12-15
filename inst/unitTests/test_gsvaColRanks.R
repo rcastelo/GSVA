@@ -353,3 +353,51 @@ test_gsvaWalkUnderflow <- function() {
               msg="the underflow of the walk weights leaks NA on the GPU")
     .check_gpu_equiv(es_cpu, es_gpu)
 }
+
+test_colRanksSVT <- function() {
+    message("Running unit tests for the column ranks of SVT_SparseMatrix objects")
+
+    ## ranks of the nonzero values of each column, as rank() gives them
+    svtranks <- function(X, ties.method) {
+        apply(as.matrix(X), 2, function(x) {
+            r <- integer(length(x))
+            nz <- is.na(x) | x != 0
+            r[nz] <- rank(x[nz], ties.method=ties.method)
+            r
+        })
+    }
+
+    ## double and integer values with ties, negative and infinite values,
+    ## missing values and an empty column
+    set.seed(123)
+    xd <- matrix(sample(c(0, 0, 0, 1, 2, 2, 3.5, -1.5, -0.25, 1e-300, -Inf,
+                          Inf, NA, NaN), 200 * 30, replace=TRUE), nrow=200)
+    xd[, 7] <- 0
+    xi <- matrix(sample(c(0L, 0L, 1L, 2L, 2L, -3L, NA), 200 * 30,
+                        replace=TRUE), nrow=200)
+    for (x in list(xd, xi)) {
+        X <- as(x, "SVT_SparseMatrix")
+        R <- GSVA:::.colRanks_SVT_SparseMatrix(X)
+        checkIdentical(BiocGenerics::type(R), "integer")
+        checkIdentical(as.matrix(R), svtranks(X, "last"))
+        checkIdentical(as.matrix(GSVA:::.colRanks_SVT_SparseMatrix(X,
+                                      ties.method="average")),
+                       svtranks(X, "average"))
+    }
+
+    ## columns whose nonzero values are all equal to 1 have no values
+    ## ('lacunar' leaves), and their nonzero values are all ties
+    x <- matrix(c(1, 0, 1, 1,  0, 2, 0, 3,  0, 0, 0, 0,  0, 0, 1, 0), nrow=4)
+    X <- as(x, "SVT_SparseMatrix")
+    checkTrue(is.null(X@SVT[[1]][[1]]))
+    checkIdentical(as.matrix(GSVA:::.colRanks_SVT_SparseMatrix(X)),
+                   svtranks(X, "last"))
+    checkIdentical(as.matrix(GSVA:::.colRanks_SVT_SparseMatrix(X,
+                                  ties.method="average")),
+                   svtranks(X, "average"))
+
+    ## a matrix with only zeros
+    X <- as(matrix(0, nrow=3, ncol=2), "SVT_SparseMatrix")
+    checkIdentical(as.matrix(GSVA:::.colRanks_SVT_SparseMatrix(X)),
+                   matrix(0L, nrow=3, ncol=2))
+}

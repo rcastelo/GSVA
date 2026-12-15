@@ -2713,17 +2713,32 @@ compute.col.ranks <- function(Z, ties.method="last", drop.sparsity=FALSE,
     sco
 }
 
-## calculate ranks using on an SVT_SparseMatrix object
-#' @importFrom BiocGenerics type
+## calculate the ranks of the nonzero values of each column of an
+## SVT_SparseMatrix object. with ties.method="last", the one of GSVA, they are
+## calculated in C, see colranks_svt_last_R(), which takes about four times
+## less time than rank() and allocates only the integer ranks, while rank()
+## takes about 4.4 times the size of a block of columns in temporary vectors,
+## as measured on single-cell data. the leaves of columns whose nonzero values
+## are all equal to 1, which have no values ('lacunar' leaves), are all ties
 .colRanks_SVT_SparseMatrix <- function(X, ties.method="last") {
     R <- X
+    if (ties.method == "last") {
+        R@SVT <- .Call("colranks_svt_last_R", X@SVT)
+        R@type <- "integer" ## rank() w/ ties.method="last" returns integer
+        return(R)
+    }
+
     whposlen <- which(lengths(X@SVT) > 0L)
-    rnks <- lapply(lapply(X@SVT[whposlen], "[[", 1), rank,
-                          ties.method=ties.method)
+    rnks <- lapply(X@SVT[whposlen], function(leaf) {
+        vals <- leaf[[1]]
+        if (is.null(vals))
+            vals <- rep(1, length(leaf[[2]]))
+        rank(vals, ties.method=ties.method)
+    })
     R@SVT[whposlen] <- mapply(list, rnks, lapply(X@SVT[whposlen], "[[", 2),
                               SIMPLIFY=FALSE)
-    if (ties.method == "last")
-        R@type <- "integer" ## rank() w/ ties.method="last" returns integer
+    if (length(rnks) > 0L) ## e.g., double with ties.method="average"
+        R@type <- typeof(rnks[[1L]])
 
     R
 }
