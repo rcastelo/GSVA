@@ -143,20 +143,34 @@
         ## logarithm of their values and temporary matrices, about five times
         ## their size, as measured
         rowstats=list(workfactor=c(sparse=2, dense=5), outfactor=0),
-        ## the ranks of a dgCMatrix object are double, as large as it, and
+        ## the ranks of the blocks of an SVT_SparseMatrix object in main memory,
+        ## calculated in C in the main R process, see .ranks_bpparam() and
+        ## .colRanks_SVT_SparseMatrix(), take besides the block about 0.35
+        ## times its size, against about 5.5 times with rank(), which took 4.4
+        ## times its size in temporary vectors, as measured in forked workers
+        ## ranking 200,000 cells, from which the factor 7 measured with rank()
+        ## gives about 3; the blocks of a
+        ## dgCMatrix object are still ranked with rank(), and blocks of sparse
+        ## data read from disk whose fraction of nonzero values is not known
+        ## keep that factor relative to their dense size ('nodensity'), see
+        ## .sparse_disk_factors(). the ranks of a
+        ## dgCMatrix object are double, as large as it, and
         ## binding their blocks of columns takes twice their size, see
         ## .cbind_blocks(). blocks of sparse data read from disk, whose size is
         ## the one of their dense form, see .units_per_block(), take instead
         ## about 9 to 11 times their sparse size, reading, ranking and writing
         ## them, and up to 15 times with blocks of about a thousand columns,
         ## as measured on single-cell data, so that narrow blocks fit too.
-        ## each worker forked from the main R process copies about 0.17 times
-        ## its memory when ranking the columns of 100,000 cells held in main
-        ## memory
-        colranks=list(workfactor=c(sparse=7, dense=2),
+        ## each worker forked from the main R process took besides about 0.17
+        ## times its memory when ranking the columns of 100,000 cells held in
+        ## main memory as an SVT_SparseMatrix object, see .fork_copied_mem(),
+        ## which is now ranked without workers; 'forkcopy' applies to the
+        ## workers ranking a dgCMatrix object or a dense matrix in main memory
+        colranks=list(workfactor=c(sparse=3, sparsedgc=7, dense=2),
                       outfactor=c(intordgc=1, sparse=0.7, dense=0.5),
                       assembly=c(sparsedgc=2),
-                      sparsedisk=list(workfactor=14.3, outfactor=0.7),
+                      sparsedisk=list(workfactor=14.3, outfactor=0.7,
+                                      nodensity=7),
                       forkcopy=0.2),
         ## the scores of blocks of sparse ranks read from disk take about two
         ## times their sparse size, besides the scores themselves, as measured

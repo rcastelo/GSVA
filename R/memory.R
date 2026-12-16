@@ -357,7 +357,12 @@
 ## that it shares with the main R process, which the worker then copies, e.g.,
 ## about the whole 4.5 GB of an R session holding the ranks of 100,000 cells,
 ## in each of 4 workers scoring them, while the memory it would release goes
-## back to the system anyway when the worker ends
+## back to the system anyway when the worker ends. a forked worker does not
+## collect even the youngest generation, with gc(full=FALSE), because R also
+## runs then full collections: the first one in a worker forked from a process
+## holding an SVT_SparseMatrix object of 1.25 GB copied the whole object, and
+## collecting it after each block gave 10 workers ranking 500,000 cells held
+## in main memory, in about 200 blocks each, a peak of about 150 GB, on macOS
 .release_block_mem <- function(ncols) {
     if (ncols > 10000 && identical(Sys.getpid(), gsva_global$pid))
         invisible(gc())
@@ -442,9 +447,14 @@
 ## such as an SVT_SparseMatrix object, are copied almost completely. workers
 ## that allocate little memory, as when scoring gene sets, rarely collect
 ## garbage and copy almost nothing, while workers ranking the columns of
-## 100,000 cells held in main memory copied about 0.17 times the memory of the
-## main R process, as measured on Linux and macOS, where GSVA does not collect
-## garbage itself in forked workers, see .release_block_mem(). workers
+## 100,000 cells held in main memory took besides about 0.17 times the memory
+## of the main R process, as measured on Linux and macOS, where GSVA does not
+## collect garbage itself in forked workers, see .release_block_mem(): the
+## memory of their blocks, which piles up until R collects it, at a threshold
+## that the workers inherit from the main R process, and which grows with the
+## data that this one holds. workers running long enough to have R run a
+## full collection copy besides the memory pages of every object, as did the
+## workers ranking one million cells held in main memory on Linux. workers
 ## calculating the row ECDFs of 100,000 cells held in main memory as an
 ## SVT_SparseMatrix object, which take longer, ran full collections at about
 ## the same time and copied almost the whole memory of the main R process,
@@ -852,23 +862,29 @@
         if (densify && clr) ## dense CLR, see gsvaRowNorm()
             mf$assembly <- 2
         eltbytes <- if (st$int) 4 else 8
+        ## sparse input other than a dgCMatrix object is ranked in main
+        ## memory in this R process, see .ranks_bpparam()
+        svtranks <- st$step == "colranks" && sparse && !dgc
+        inworkers <- if (svtranks) 0L else nworkers
         inmemory <- ondisk == "no"
         if (ondisk == "auto")
             inmemory <- .step_mem_need(dims, insize, st$whdim, eltbytes,
-                                       sparse, TRUE, mf, nworkers, held,
+                                       sparse, TRUE, mf, inworkers, held,
                                        densify,
-                                       .sends_blocks(TRUE, BPPARAM, nworkers),
+                                       .sends_blocks(TRUE, BPPARAM, inworkers),
                                        permem=permem,
                                        forked=.forked_workers(BPPARAM)) <=
                         maxmem
+        stepworkers <- if (inmemory) inworkers else nworkers
         stepheld <- held + if (inres && !inmemory) insize else 0
         ## the steps processing their input from disk write their output to
         ## disk block by block, see gsvaRowNorm(), gsvaColRanks() and
         ## gsvaColScores()
         stepneed <- .step_mem_need(dims, insize, st$whdim, eltbytes,
-                                   sparse, inmemory, mf, nworkers, stepheld,
-                                   densify,
-                                   .sends_blocks(inmemory, BPPARAM, nworkers),
+                                   sparse, inmemory, mf, stepworkers,
+                                   stepheld, densify,
+                                   .sends_blocks(inmemory, BPPARAM,
+                                                 stepworkers),
                                    permem=permem,
                                    forked=.forked_workers(BPPARAM),
                                    sinkout=!inmemory)

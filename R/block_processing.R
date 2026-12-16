@@ -55,7 +55,9 @@
                                      unname(sf$rownorm$forkcopy)),
            rowstats=list(workfactor=bysparse(sf$rowstats$workfactor),
                          outfactor=sf$rowstats$outfactor, outextra=0),
-           colranks=list(workfactor=bysparse(sf$colranks$workfactor),
+           colranks=list(workfactor=unname(sf$colranks$workfactor[[
+                             if (sparse && dgc) "sparsedgc"
+                             else if (sparse) "sparse" else "dense"]]),
                          outfactor=unname(sf$colranks$outfactor[[
                              if (int || (sparse && dgc)) "intordgc"
                              else if (sparse) "sparse" else "dense"]]),
@@ -107,10 +109,17 @@
 ## memory factors 'mf' of a step relative to the size of the dense form of the
 ## blocks of sparse data read from disk, from its factors relative to their
 ## sparse size ('sparsedisk'), when given, and the ratio 'ratio' of the sparse
-## size to the dense size, see .ondisk_mem_factors()
+## size to the dense size, see .ondisk_mem_factors(). when that ratio is not
+## known, the factor 'nodensity' of 'sparsedisk', when given, replaces the
+## working memory factor of the step, relative to the dense size
 .sparse_disk_factors <- function(mf, ratio) {
-    if (is.null(mf$sparsedisk) || is.null(ratio) || is.na(ratio))
+    if (is.null(mf$sparsedisk) || is.null(ratio))
         return(mf)
+    if (is.na(ratio)) {
+        if (!is.null(mf$sparsedisk$nodensity))
+            mf$workfactor <- mf$sparsedisk$nodensity
+        return(mf)
+    }
 
     mf$workfactor <- mf$sparsedisk$workfactor * ratio
     mf$outfactor <- mf$sparsedisk$outfactor * ratio
