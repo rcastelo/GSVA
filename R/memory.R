@@ -506,14 +506,28 @@
 ## of its data, such as the reduced dimensions and alternative experiments of
 ## a SingleCellExperiment object, or the spatial coordinates and images of a
 ## SpatialExperiment object, in its internal slots 'int_colData' and
-## 'int_metadata'. for an ExpressionSet object, also the matrices of its assay
-## data, which object.size() does not include when they are stored in an
-## environment. otherwise, the one of its matrix of the assay 'assay'
+## 'int_metadata'. its assays stored on disk take no memory, see
+## .inmem_size(), because object.size() counts the objects that they share
+## once for each assay, such as the names of the columns of the seed of the
+## input data and of the output of gsvaRowNorm() on it, which keeps that
+## input as an assay: about 0.11 GB each for single-cell data of 1.3 million
+## cells, which made the memory estimated for gsvaColRanks() on that output
+## about 0.45 GB larger than the one estimated by gsva() for its steps, with
+## 10 parallel workers, see .check_gsva_mem(). for an ExpressionSet object,
+## also the matrices of its assay data, which object.size() does not include
+## when they are stored in an environment. otherwise, the one of its matrix
+## of the assay 'assay'
 #' @importFrom utils object.size
 #' @importMethodsFrom Biobase assayData
+#' @importMethodsFrom SummarizedExperiment assays
 .container_held_mem <- function(x, assay) {
-    if (is(x, "SummarizedExperiment"))
-        return(as.numeric(object.size(x)))
+    if (is(x, "SummarizedExperiment")) {
+        asys <- assays(x, withDimnames=FALSE)
+        return(as.numeric(object.size(x)) -
+               sum(vapply(asys, function(a) as.numeric(object.size(a)),
+                          numeric(1))) +
+               sum(vapply(asys, .inmem_size, numeric(1))))
+    }
     if (is(x, "ExpressionSet")) {
         held <- as.numeric(object.size(x))
         ad <- assayData(x)

@@ -233,10 +233,11 @@ test_units_per_block <- function() {
                                                 2 * GSVA:::.forked_worker_mem())
     checkTrue(upbdef >= 24L && upbdef <= 26L)
     options(oldopt)
-    ## unless they leave no memory for the blocks, which are then as large as
-    ## without them
+    ## also when they leave no memory for the blocks, which then take the
+    ## automatic block size shared by the workers, so that a smaller budget
+    ## never gives larger blocks
     checkIdentical(GSVA:::.units_per_block(X, 2L, 2, maxmem / frac,
-                                           workermem=1e12), 25L)
+                                           workermem=1e12), 5L)
     ## blocks sent to the workers from this process, which takes a copy of
     ## the block of each worker, take one more column per column of a block
     maxmem <- insize + 2 * insize + 2 * 25.5 * (2 + 1 + 1) * colbytes
@@ -276,26 +277,29 @@ test_units_per_block <- function() {
     ## and its output, written to disk by blocks, is not assembled in memory
     D <- DelayedArray(X)
     maxmem <- 50.5 * (2 + 1) * 1000 * 8
-    checkIdentical(GSVA:::.units_per_block(D, 2L, 1, maxmem / frac), 50L)
+    checkIdentical(GSVA:::.units_per_block(D, 2L, 1, maxmem / frac,
+                                           workermem=0), 50L)
     ## binding blocks of columns of SVT_SparseMatrix objects reuses their
     ## memory, so that the output is assembled once, and not twice
     S <- as(Matrix::rsparsematrix(1000, 500, density=0.1), "SVT_SparseMatrix")
     ssize <- as.numeric(object.size(S))
     scolbytes <- ssize / 500
     maxmem <- ssize + ssize + 50.5 * (2 + 1) * scolbytes
-    checkIdentical(GSVA:::.units_per_block(S, 2L, 1, maxmem / frac), 50L)
+    checkIdentical(GSVA:::.units_per_block(S, 2L, 1, maxmem / frac,
+                                           workermem=0), 50L)
     ## while binding dgCMatrix objects takes twice the size of the output
     S <- Matrix::rsparsematrix(1000, 500, density=0.1)
     ssize <- as.numeric(object.size(S))
     scolbytes <- ssize / 500
     maxmem <- ssize + 2 * ssize + 50.5 * (2 + 1) * scolbytes
-    checkIdentical(GSVA:::.units_per_block(S, 2L, 1, maxmem / frac), 50L)
+    checkIdentical(GSVA:::.units_per_block(S, 2L, 1, maxmem / frac,
+                                           workermem=0), 50L)
     ## blocks of sparse data converted into dense matrices take the working
     ## memory and output of their dense form, while the input keeps its size
     dcolbytes <- 1000 * 8
     maxmem <- ssize + 2 * dcolbytes * 500 + 50.5 * (2 + 1) * dcolbytes
     checkIdentical(GSVA:::.units_per_block(S, 2L, 1, maxmem / frac,
-                                           dense=TRUE), 50L)
+                                           dense=TRUE, workermem=0), 50L)
     ## blocks have at most .Machine$integer.max values, which large sparse
     ## data in main memory could otherwise exceed
     S <- Matrix::sparseMatrix(i=1, j=1, x=1, dims=c(60000, 50000))
@@ -658,15 +662,21 @@ test_ondisk_mem_factors <- function() {
 
     ## the number of nonzero values of sparse HDF5 files and sparse matrices
     ## in main memory bound together, as gsvaReduce() binds the outputs of
-    ## gsvaMap(), is read from them, also after setting dimension names, but
-    ## not after subsetting them or operating on their values, nor from other
-    ## seeds, such as an HDF5 dataset storing zeros
+    ## gsvaMap(), is read from them, also after setting dimension names, and
+    ## after taking whole columns of those in the CSC layout, but not after
+    ## subsetting their rows or other seeds, or operating on their values, nor
+    ## from other seeds, such as an HDF5 dataset storing zeros
     T1 <- writeTENxMatrix(as(x[, 1:150], "dgCMatrix"))
     T2 <- writeTENxMatrix(as(x[, 151:400], "dgCMatrix"))
     B <- cbind(T1, T2, DelayedArray(as(x[, 1:10], "dgCMatrix")))
     dimnames(B) <- list(paste0("g", 1:40), paste0("s", 1:410))
     checkEqualsNumeric(GSVA:::.seeds_nzcount(B), 4100)
     checkEqualsNumeric(GSVA:::.seeds_nzcount(rbind(T1, T1)), 3000)
+    C <- cbind(T1, T2)
+    dimnames(C) <- list(paste0("g", 1:40), paste0("s", 1:400))
+    checkEqualsNumeric(GSVA:::.seeds_nzcount(C[, c(1:10, 151:160)]), 200)
+    checkTrue(is.na(GSVA:::.seeds_nzcount(C[1:20, 1:10])))
+    checkTrue(is.na(GSVA:::.seeds_nzcount(cbind(C[1:20, ], C[1:20, ])[, 1:10])))
     checkTrue(is.na(GSVA:::.seeds_nzcount(B[, 1:10])))
     checkTrue(is.na(GSVA:::.seeds_nzcount(2 * B)))
     checkTrue(is.na(GSVA:::.seeds_nzcount(cbind(T1, H))))
