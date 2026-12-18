@@ -161,8 +161,7 @@
 ## from the fraction .mem_fraction_R(), available to the allocations of R, of
 ## the memory that the R processes, the main one of 'workermem' bytes and each
 ## of more than one worker, of 'parworkermem' bytes, by default 'workermem',
-## leave from 'maxmem', when they leave enough for the memory that remains
-## allocated. by default, 'workermem' is the memory of this process besides the
+## leave from 'maxmem'. by default, 'workermem' is the memory of this process besides the
 ## data of the calculations that it holds, see .worker_mem(), measured with a
 ## full collection of garbage when 'X' is large, see .large_data(), together
 ## with its buffers to read 'X' from disk, see .disk_read_mem(), and each forked
@@ -224,9 +223,14 @@
                         outfactor, outextra, assembly,
                         outunitbytes=unitbytes, sinkout=sinkout) + heldmem
     ## the main R process and, with more than one worker, their R processes
-    ## take memory from 'maxmem', unless they leave no memory for the blocks,
-    ## when 'maxmem' cannot be honored anyway, and smaller blocks would only
-    ## make calculations slower
+    ## take memory from 'maxmem', also when they leave no memory for the
+    ## blocks, which then take the smallest size below, so that a smaller
+    ## 'maxmem' never gives larger blocks: taking the whole 'maxmem' for the
+    ## blocks in that case gave, e.g., blocks of 2500 columns with a 'maxmem'
+    ## of 19 GB, and of 2000 columns with one of 32 GB, ranking 100,000 cells
+    ## read from disk by 10 workers, and broke the searches of the smallest
+    ## memory giving blocks of a given width, see .chunk_maxmem() and
+    ## .smallest_mem()
     if (is.null(workermem)) {
         pm <- .block_worker_mem(X, whdim, heldmem, forked)
         workermem <- pm$workermem
@@ -236,8 +240,7 @@
     procmem <- workermem
     if (nworkers > 1)
         procmem <- procmem + nworkers * (parworkermem + copiedmem)
-    if (.mem_fraction_R() * (maxmem - procmem) > fixed)
-        maxmem <- maxmem - procmem
+    maxmem <- maxmem - procmem
     ## workers with their own memory each, such as the jobs of gsvaMap(),
     ## take each a block within the whole of it
     nsharing <- if (sharedmem) nworkers else 1

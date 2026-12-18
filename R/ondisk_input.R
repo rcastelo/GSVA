@@ -241,6 +241,22 @@
     NULL
 }
 
+## whether the seed 's' takes all the rows of its seeds, through the delayed
+## operations that .seed_col_nzcounts() follows, so that the numbers of
+## nonzero values that it gives are the ones of the columns of 's' and not
+## those of whole columns, which bound them
+.seed_all_rows <- function(s) {
+    if (is(s, "DelayedSubset") && !is.null(s@index[[1L]]))
+        return(FALSE)
+    if (is(s, "DelayedArray") || is(s, "DelayedSetDimnames") ||
+        is(s, "DelayedSubset"))
+        return(.seed_all_rows(s@seed))
+    if (is(s, "DelayedAbind"))
+        return(all(vapply(s@seeds, .seed_all_rows, logical(1))))
+
+    TRUE
+}
+
 ## grid of blocks of consecutive columns of 'X', whose columns take 'bytes'
 ## bytes each while read, of at most 'maxcols' columns and as many columns as
 ## fit in 'avail' bytes, or a single column when it does not fit by itself
@@ -476,11 +492,18 @@
 ## number of nonzero values of the DelayedArray object 'x', read from its
 ## seeds without reading their values, when 'x' only binds seeds that store
 ## it, such as the HDF5 files of the outputs of gsvaMap() bound by
-## gsvaReduce(), possibly setting their dimension names, and NA otherwise,
-## e.g., when 'x' subsets its seeds or operates on their values. sampling the
+## gsvaReduce(), possibly setting their dimension names, or when it takes
+## whole columns of data in the CSC layout, from the number of nonzero values
+## of each column, see .col_nzcounts(), and NA otherwise, e.g., when 'x'
+## subsets the rows of its seeds or operates on their values. sampling the
 ## values of such bound outputs instead opens many of their files for each
-## sampled block, which can take minutes on the shared filesystems of clusters
+## sampled block, which can take minutes on the shared filesystems of
+## clusters, and sampling the columns of single-cell data, whose fraction of
+## nonzero values differs between cells, gave errors of up to 12% in the
+## numbers of nonzero values of the first 100,000 to one million cells of a
+## dataset, which made the estimated memory decrease with more cells
 #' @importClassesFrom DelayedArray DelayedArray DelayedSetDimnames DelayedAbind
+#' @importClassesFrom DelayedArray DelayedSubset
 #' @importClassesFrom HDF5Array H5SparseMatrixSeed
 #' @importClassesFrom Matrix dgCMatrix
 #' @importClassesFrom SparseArray SVT_SparseMatrix
@@ -490,6 +513,10 @@
         x <- x@seed
     if (is(x, "DelayedSetDimnames"))
         return(.seeds_nzcount(x@seed))
+    if (is(x, "DelayedSubset") && .seed_all_rows(x)) {
+        nz <- .seed_col_nzcounts(x)
+        return(if (is.null(nz)) NA_real_ else sum(as.numeric(nz)))
+    }
     if (is(x, "DelayedAbind"))
         return(sum(vapply(x@seeds, .seeds_nzcount, numeric(1))))
     if (is(x, "H5SparseMatrixSeed") || is(x, "dgCMatrix") ||
