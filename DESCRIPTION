@@ -36,5 +36,5 @@ Encoding: UTF-8
 biocViews: FunctionalGenomics, Microarray, RNASeq, Pathways, GeneSetEnrichment,
            GPU, GeneExpression
 Roxygen: list(markdown = TRUE)
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2
 SystemRequirements: CUDA toolkit (optional)
