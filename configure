@@ -216,11 +216,46 @@ fi
 # the column ranks are calculated by several threads, see src/colranks.c,
 # with OpenMP on Linux, through the flags of R for it, which are empty when
 # its compiler has no OpenMP, in which case POSIX threads are used instead,
-# and with POSIX threads on macOS, whose compiler has no OpenMP by default
-if [ "$(uname -s)" = "Linux" ]; then
-    THREADS_FLAGS='$(SHLIB_OPENMP_CFLAGS) -pthread'
+# and with POSIX threads on macOS, whose compiler has no OpenMP by default.
+# when a small program with POSIX threads does not compile and link with R's
+# C compiler, -DGSVA_NO_THREADS makes the column ranks be calculated in one
+# thread, unless with OpenMP
+PTHREAD_FLAGS='-pthread'
+THREADS_DEF=""
+R_CC=$(R CMD config CC 2>/dev/null)
+PROBE_DIR=$(mktemp -d 2>/dev/null)
+if [ -z "$R_CC" ] || [ -z "$PROBE_DIR" ]; then
+    echo "*** could not test POSIX threads: building without them" >&2
+    PTHREAD_FLAGS=""
+    THREADS_DEF="-DGSVA_NO_THREADS"
 else
-    THREADS_FLAGS='-pthread'
+    cat > "$PROBE_DIR/probe.c" <<'PROBE_C'
+#include <pthread.h>
+static long n = 0;
+static void* f(void* a) { __atomic_fetch_add(&n, 1, __ATOMIC_RELAXED); return a; }
+int main(void) {
+    pthread_t t;
+    if (pthread_create(&t, NULL, f, NULL) != 0) return 1;
+    return pthread_join(t, NULL);
+}
+PROBE_C
+    if $R_CC $(R CMD config CFLAGS 2>/dev/null) -pthread \
+           $(R CMD config LDFLAGS 2>/dev/null) -o "$PROBE_DIR/probe" \
+           "$PROBE_DIR/probe.c" >"$PROBE_DIR/probe.log" 2>&1; then
+        echo "POSIX threads probe passed"
+    else
+        echo "*** POSIX threads test compile failed: building without them" >&2
+        sed -n '1,6p' "$PROBE_DIR/probe.log" | sed 's/^/> /' >&2
+        PTHREAD_FLAGS=""
+        THREADS_DEF="-DGSVA_NO_THREADS"
+    fi
+fi
+[ -n "$PROBE_DIR" ] && rm -rf "$PROBE_DIR"
+
+if [ "$(uname -s)" = "Linux" ]; then
+    THREADS_FLAGS="\$(SHLIB_OPENMP_CFLAGS) ${PTHREAD_FLAGS}"
+else
+    THREADS_FLAGS="${PTHREAD_FLAGS}"
 fi
 
 # ---- generate src/Makevars from src/Makevars.in ----
@@ -233,6 +268,7 @@ sed -e "s|@NVCC@|${NVCC}|g" \
     -e "s|@HAVE_CUDA_DEF@|${HAVE_CUDA_DEF}|g" \
     -e "s|@CU_OBJS@|${CU_OBJS}|g" \
     -e "s|@THREADS_FLAGS@|${THREADS_FLAGS}|g" \
+    -e "s|@THREADS_DEF@|${THREADS_DEF}|g" \
     Makevars.in > Makevars
 if [ $? -ne 0 ] || [ ! -s Makevars ]; then
     echo "*** Failed to generate src/Makevars from src/Makevars.in" >&2
