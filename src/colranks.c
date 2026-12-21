@@ -5,12 +5,13 @@
 
 /* the ranks of the columns are calculated by several threads with OpenMP,
  * when src/Makevars compiles with it, as it does on Linux, and otherwise with
- * POSIX threads, as on macOS and Windows */
+ * POSIX threads, as on macOS and Windows, or in one thread when configure
+ * defines GSVA_NO_THREADS, because POSIX threads did not compile */
 #ifdef _OPENMP
 /* <Rinternals.h> defines macro match that may break <omp.h> with clang */
 #undef match
 #include <omp.h>
-#else
+#elif !defined(GSVA_NO_THREADS)
 #include <pthread.h>
 #endif
 
@@ -174,8 +175,13 @@ rank_cols(void* arg) {
   uint64_t* tkey = job->tkey + off;
 
   for (;;) {
+#if !defined(_OPENMP) && defined(GSVA_NO_THREADS)
+    R_xlen_t j0 = job->next;
+    job->next += RANK_COLS_PER_TAKE;
+#else
     R_xlen_t j0 = __atomic_fetch_add(&job->next, RANK_COLS_PER_TAKE,
                                      __ATOMIC_RELAXED);
+#endif
     R_xlen_t j1 = j0 + RANK_COLS_PER_TAKE < job->nc ?
                   j0 + RANK_COLS_PER_TAKE : job->nc;
 
@@ -261,6 +267,9 @@ colranks_svt_last_R(SEXP svtR, SEXP nthreadsR) {
   }
   job.isreal = type != INTSXP;
 
+#if !defined(_OPENMP) && defined(GSVA_NO_THREADS)
+  nthreads = 1;
+#endif
   if (nthreads > nc)
     nthreads = nc > 0 ? (int) nc : 1;
   job.idx = (int*) R_alloc((size_t) nthreads * job.maxn, sizeof(int));
@@ -280,6 +289,8 @@ colranks_svt_last_R(SEXP svtR, SEXP nthreadsR) {
 #ifdef _OPENMP
   #pragma omp parallel num_threads(nthreads)
   rank_cols(&threads[omp_get_thread_num()]);
+#elif defined(GSVA_NO_THREADS)
+  rank_cols(&threads[0]);
 #else
   if (nthreads == 1)
     rank_cols(&threads[0]);
