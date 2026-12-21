@@ -1,0 +1,4 @@
+# Windows, where configure is not run: the column ranks are calculated by
+# POSIX threads, see src/colranks.c, which Rtools provides
+PKG_CFLAGS = -pthread
+PKG_LIBS = -pthread

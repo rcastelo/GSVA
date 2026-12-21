@@ -401,6 +401,15 @@ test_colRanksSVT <- function() {
     checkIdentical(as.matrix(GSVA:::.colRanks_SVT_SparseMatrix(X)),
                    matrix(0L, nrow=3, ncol=2))
 
+    ## several threads, which take 64 columns at a time, give the same ranks
+    ## as one, also with lacunar leaves and more threads than columns
+    X <- as(cbind(do.call(cbind, rep(list(xd), 10)), rep(c(1, 0), 100)),
+            "SVT_SparseMatrix")
+    R1 <- GSVA:::.colRanks_SVT_SparseMatrix(X)
+    checkIdentical(as.matrix(R1), svtranks(X, "last"))
+    for (k in c(2L, 3L, 500L))
+        checkIdentical(GSVA:::.colRanks_SVT_SparseMatrix(X, nthreads=k), R1)
+
     ## sparse input held in main memory as an SVT_SparseMatrix object is
     ## ranked without parallel workers, unlike a dgCMatrix object, a dense
     ## matrix or sparse input processed from disk
@@ -411,4 +420,10 @@ test_colRanksSVT <- function() {
     checkIdentical(GSVA:::.ranks_bpparam(as(xd, "dgCMatrix"), bp), bp)
     checkIdentical(GSVA:::.ranks_bpparam(xd, bp), bp)
     checkIdentical(GSVA:::.ranks_bpparam(X, NULL), NULL)
+
+    ## those ranks take as many threads as workers in BPPARAM, and one when
+    ## they are calculated by its workers
+    checkIdentical(GSVA:::.ranks_nthreads(bp, GSVA:::.ranks_bpparam(X, bp)), 2L)
+    checkIdentical(GSVA:::.ranks_nthreads(bp, bp), 1L)
+    checkIdentical(GSVA:::.ranks_nthreads(NULL, NULL), 1L)
 }
