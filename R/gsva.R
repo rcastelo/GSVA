@@ -1261,7 +1261,9 @@ gsvaColRanks <- function(rowNormExprData,
                                     verbose=verbose, BPPARAM=rnkBPPARAM,
                                     maxmem=maxmem, ondisk=ondisk,
                                     density=.input_density(param,
-                                                           "gsvarnorm"))
+                                                           "gsvarnorm"),
+                                    nthreads=.ranks_nthreads(BPPARAM,
+                                                             rnkBPPARAM))
 
     rownames(gsvarnks) <- rownames(dataMatrix)
     colnames(gsvarnks) <- colnames(dataMatrix)
@@ -2052,7 +2054,7 @@ compute.gene.cdf <- function(expr, Gaussk=TRUE, kernel=TRUE,
 #' @importFrom MatrixGenerics colRanks
 #' @importFrom sparseMatrixStats colRanks
 compute.col.ranks <- function(Z, ties.method="last", drop.sparsity=FALSE,
-                              verbose=TRUE) {
+                              nthreads=1L, verbose=TRUE) {
     R <- NULL
 
     if (drop.sparsity)
@@ -2061,7 +2063,8 @@ compute.col.ranks <- function(Z, ties.method="last", drop.sparsity=FALSE,
     if (is(Z, "dgCMatrix")) { ## assumes expression values are positive
         R <- .sparseColumnApplyAndReplace(Z, rank, ties.method=ties.method)
     } else if (is(Z, "SVT_SparseMatrix")) {
-        R <- .colRanks_SVT_SparseMatrix(Z, ties.method=ties.method)
+        R <- .colRanks_SVT_SparseMatrix(Z, ties.method=ties.method,
+                                        nthreads=nthreads)
     } else {
         R <- colRanks(Z, ties.method=ties.method, preserveShape=TRUE)
     }
@@ -2082,7 +2085,9 @@ compute.col.ranks <- function(Z, ties.method="last", drop.sparsity=FALSE,
 ## .release_block_mem() and .fork_copied_mem(), while the ranks calculated in
 ## C, see .colRanks_SVT_SparseMatrix(), take in this process about twice the
 ## time of 10 forked workers and about half their memory, e.g., 13 s and 21 GB
-## against 7 s and 43 GB with 500,000 cells, as measured on macOS
+## against 7 s and 43 GB with 500,000 cells, as measured on macOS, in one
+## thread, and they are now calculated by as many threads as workers in
+## 'BPPARAM', see .ranks_nthreads()
 #' @importFrom BiocParallel SerialParam bpprogressbar
 #' @importFrom S4Arrays is_sparse
 .ranks_bpparam <- function(X, BPPARAM, inmemory=TRUE) {
@@ -2093,10 +2098,24 @@ compute.col.ranks <- function(Z, ties.method="last", drop.sparsity=FALSE,
     BPPARAM
 }
 
+## number of threads with which the column ranks are calculated in C in this R
+## process, see colranks_svt_last_R(): as many as the workers of 'BPPARAM'
+## when .ranks_bpparam() replaced it by a serial back-end 'rnkBPPARAM', since
+## the threads share the memory of this process, unlike forked workers, and
+## one otherwise, so that parallel workers do not start threads themselves
+#' @importFrom BiocParallel bpnworkers
+.ranks_nthreads <- function(BPPARAM, rnkBPPARAM) {
+    if (is(rnkBPPARAM, "SerialParam") && !is.null(BPPARAM) &&
+        !is(BPPARAM, "SerialParam"))
+        return(as.integer(bpnworkers(BPPARAM)))
+
+    1L
+}
+
 #' @importFrom cli cli_alert_info
 #' @importFrom cli cli_progress_done cli_abort
 .compute_gsva_ranks <- function(Z, sparse, verbose, BPPARAM=NULL, maxmem=Inf,
-                                ondisk=FALSE, density=NA) {
+                                ondisk=FALSE, density=NA, nthreads=1L) {
     if (verbose) {
         if (sparse)
             cli_alert_info("Calculating sparse column ranks")
@@ -2110,7 +2129,8 @@ compute.col.ranks <- function(Z, ties.method="last", drop.sparsity=FALSE,
     ## nonzero values of 'Z', see .ondisk_mem_factors()
     mf <- .ondisk_mem_factors(.step_mem_factors("colranks", Z), Z, density)
     R <- .processMatrixCols(Z, FUN=compute.col.ranks, ties.method="last",
-                            drop.sparsity=FALSE, verbose=verbose,
+                            drop.sparsity=FALSE, nthreads=nthreads,
+                            verbose=verbose,
                             minparrows=100, minparcols=100,
                             BPPARAM=BPPARAM, maxmem=maxmem,
                             workfactor=mf$workfactor, outfactor=mf$outfactor,
@@ -2744,15 +2764,16 @@ compute.col.ranks <- function(Z, ties.method="last", drop.sparsity=FALSE,
 
 ## calculate the ranks of the nonzero values of each column of an
 ## SVT_SparseMatrix object. with ties.method="last", the one of GSVA, they are
-## calculated in C, see colranks_svt_last_R(), which takes about four times
-## less time than rank() and allocates only the integer ranks, while rank()
-## takes about 4.4 times the size of a block of columns in temporary vectors,
-## as measured on single-cell data. the leaves of columns whose nonzero values
-## are all equal to 1, which have no values ('lacunar' leaves), are all ties
-.colRanks_SVT_SparseMatrix <- function(X, ties.method="last") {
+## calculated in C by 'nthreads' threads, see colranks_svt_last_R(), which in
+## one thread takes about four times less time than rank() and allocates only
+## the integer ranks, while rank() takes about 4.4 times the size of a block
+## of columns in temporary vectors, as measured on single-cell data. the
+## leaves of columns whose nonzero values are all equal to 1, which have no
+## values ('lacunar' leaves), are all ties
+.colRanks_SVT_SparseMatrix <- function(X, ties.method="last", nthreads=1L) {
     R <- X
     if (ties.method == "last") {
-        R@SVT <- .Call("colranks_svt_last_R", X@SVT)
+        R@SVT <- .Call("colranks_svt_last_R", X@SVT, as.integer(nthreads))
         R@type <- "integer" ## rank() w/ ties.method="last" returns integer
         return(R)
     }

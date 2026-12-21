@@ -212,6 +212,17 @@ else
     CUDA_LINK=""
 fi
 
+# ---- threads: OpenMP on Linux, POSIX threads otherwise ----
+# the column ranks are calculated by several threads, see src/colranks.c,
+# with OpenMP on Linux, through the flags of R for it, which are empty when
+# its compiler has no OpenMP, in which case POSIX threads are used instead,
+# and with POSIX threads on macOS, whose compiler has no OpenMP by default
+if [ "$(uname -s)" = "Linux" ]; then
+    THREADS_FLAGS='$(SHLIB_OPENMP_CFLAGS) -pthread'
+else
+    THREADS_FLAGS='-pthread'
+fi
+
 # ---- generate src/Makevars from src/Makevars.in ----
 sed -e "s|@NVCC@|${NVCC}|g" \
     -e "s|@NVCC_CCBIN@|${NVCC_CCBIN}|g" \
@@ -221,6 +232,7 @@ sed -e "s|@NVCC@|${NVCC}|g" \
     -e "s|@SHLIB_LD@|${SHLIB_LD_TOOL}|g" \
     -e "s|@HAVE_CUDA_DEF@|${HAVE_CUDA_DEF}|g" \
     -e "s|@CU_OBJS@|${CU_OBJS}|g" \
+    -e "s|@THREADS_FLAGS@|${THREADS_FLAGS}|g" \
     Makevars.in > Makevars
 if [ $? -ne 0 ] || [ ! -s Makevars ]; then
     echo "*** Failed to generate src/Makevars from src/Makevars.in" >&2
