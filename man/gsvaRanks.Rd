@@ -74,48 +74,36 @@ column of the input expression data.}
 \code{last=NA_real_}, which implies that calculations end at the last row or
 column of the input expression data.}
 
-\item{BPPARAM}{An object of class \code{BiocParallelParam} specifying parameters
-related to the parallel execution of some of the tasks and calculations
-within this function.}
+\item{BPPARAM}{An object of class
+\code{\link[BiocParallel:BiocParallelParam-class]{BiocParallelParam}} specifying the
+parallel execution of some of the calculations. By default, a
+\code{\link[BiocParallel:SerialParam-class]{SerialParam}} object, which runs them
+sequentially. When the input data are sparse, such as single-cell data, and
+held in main memory, i.e., \code{ondisk="no"}, or \code{ondisk="auto"} when they fit
+in it, the GSVA method ranks them in the main R process by as many threads
+as workers in \code{BPPARAM}, instead of by those workers, which takes less
+memory; except for a \code{dgCMatrix} object with \code{rowNorm="ecdf"}. This
+requires GSVA to be built with OpenMP or POSIX threads, as on Linux, macOS
+and Windows; otherwise, the ranks are calculated in one thread.}
 
-\item{maxmem}{A vector of length 1 either specifying a number in bytes, or
-a character string with either the word \code{auto} (default), or a number
-followed by a suffix indicating kilobytes (K), megabytes (M), gigabytes (G)
-or terabytes (T), which GSVA will use to attempt bounding the maximum amount
-of main memory used across all threads of execution to that given quantity.
-By default \code{maxmem="auto"}, indicating that the maximum memory will be the
-90\% of the total main memory, as calculated by
-\code{\link[memuse:Sys.meminfo]{Sys.meminfo()}} or, when it is smaller, of the
-memory limit of the job or container where R runs, such as a job of the
-SLURM workload manager. To avoid setting any bound on the maximum memory,
-use \code{maxmem=Inf}. Note that the amount of main memory used in an R session
-or script may depend on other commands and packages used in that same
-session or script. In particular, each R process running GSVA, the main one
-and each of its parallel workers in \code{BPPARAM}, takes by itself the memory
-allocated by R in the session where GSVA runs, besides the expression data
-given to it, and about 0.3 GB more (0.45 GB on macOS); loading GSVA and the
-packages it depends on takes about 0.6 GB in a new R session. This includes
-forked workers, such
-as those of a \code{\link[BiocParallel:MulticoreParam-class]{MulticoreParam}}
-object, which end up taking most of that memory as their own while they
-run, together with about one third of sparse expression data held in main
-memory, except when stored in a \code{dgCMatrix} object. Parallel workers not
-forked from the main R process, such as those of a
-\code{\link[BiocParallel:SnowParam-class]{SnowParam}} object, are new R processes,
-which take about 0.9 GB each (1.05 GB on macOS) for loading GSVA and the
-packages it depends on. The memory that GSVA
-estimates includes the expression data given to it, with all the assays of
-a \code{SummarizedExperiment} object held in main memory, and the other objects
-of the R session, once for the main R process and each forked worker, which
-overestimates the memory
-of forked workers when these objects are large matrices, because forked
-workers share their memory with the main R process; when such objects are
-present, consider removing them before running GSVA. Before starting its
-calculations, GSVA gives a warning when the
-memory it estimates they require exceeds \code{maxmem}, suggesting to use fewer
-parallel workers or a larger \code{maxmem}. The memory taken by each R process
-can be set with the option \code{GSVA.workermem}, in bytes, and this check can be
-disabled with \code{options(GSVA.check_memory=FALSE)}.}
+\item{maxmem}{Maximum main memory that the calculations should take, in the
+main R process and its parallel workers together, given as a number of
+bytes or as a character string with a number followed by K, M, G or T,
+e.g., \code{maxmem="16G"}. GSVA uses it to decide whether to work in main memory
+or on disk when \code{ondisk="auto"}, and to size the blocks in which it
+processes the data. By default, \code{maxmem="auto"} takes 90\% of the total main
+memory, as given by \code{\link[memuse:Sys.meminfo]{Sys.meminfo()}}, or of the memory
+limit of the job or container where R runs, such as a SLURM job, when that
+is smaller; \code{maxmem=Inf} sets no bound. The bound is approximate: the memory
+that GSVA estimates for each R process includes the other objects of the R
+session, so consider removing large objects before running GSVA, and blocks
+are never smaller than the automatic block size of the DelayedArray package.
+Before starting its calculations, GSVA gives a warning when the memory it
+estimates exceeds \code{maxmem}, suggesting fewer parallel workers or a larger
+\code{maxmem}. This check can be disabled with \code{options(GSVA.check_memory=FALSE)},
+and the memory taken by each R process can be set in bytes with the option
+\code{GSVA.workermem}. To estimate the memory to request for a job, see
+\code{\link[=gsvaJobMemory]{gsvaJobMemory()}}.}
 
 \item{rowNormExprData}{A row-normalized expression data set obtained with
 \code{\link{gsvaRowNorm}}. It can be either a single character string with the path

@@ -149,7 +149,13 @@
         ## times its size, against about 5.5 times with rank(), which took 4.4
         ## times its size in temporary vectors, as measured in forked workers
         ## ranking 200,000 cells, from which the factor 7 measured with rank()
-        ## gives about 3; the blocks of a
+        ## gives about 3. the threads calculating these ranks, see
+        ## .ranks_nthreads(), take besides 24 bytes per thread and value of
+        ## the longest column of the block, at most 24 bytes times the rows
+        ## and threads, e.g., 6.7 MB with 28,000 genes and 10 threads, which
+        ## that factor 3 covers, since blocks with many columns are never
+        ## smaller than the automatic block size of the DelayedArray package
+        ## (100 MB); the blocks of a
         ## dgCMatrix object are still ranked with rank(), and blocks of sparse
         ## data read from disk whose fraction of nonzero values is not known
         ## keep that factor relative to their dense size ('nodensity'), see

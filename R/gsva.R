@@ -22,48 +22,36 @@
 #'
 #' @param verbose Gives information about each calculation step. Default: `TRUE`.
 #' 
-#' @param BPPARAM An object of class `BiocParallelParam` specifying parameters
-#'   related to the parallel execution of some of the tasks and calculations
-#'   within this function.
-#' 
-#' @param maxmem A vector of length 1 either specifying a number in bytes, or
-#' a character string with either the word `auto` (default), or a number
-#' followed by a suffix indicating kilobytes (K), megabytes (M), gigabytes (G)
-#' or terabytes (T), which GSVA will use to attempt bounding the maximum amount
-#' of main memory used across all threads of execution to that given quantity.
-#' By default `maxmem="auto"`, indicating that the maximum memory will be the
-#' 90% of the total main memory, as calculated by
-#' [`Sys.meminfo()`][memuse::Sys.meminfo] or, when it is smaller, of the
-#' memory limit of the job or container where R runs, such as a job of the
-#' SLURM workload manager. To avoid setting any bound on the maximum memory,
-#' use `maxmem=Inf`. Note that the amount of main memory used in an R session
-#' or script may depend on other commands and packages used in that same
-#' session or script. In particular, each R process running GSVA, the main one
-#' and each of its parallel workers in `BPPARAM`, takes by itself the memory
-#' allocated by R in the session where GSVA runs, besides the expression data
-#' given to it, and about 0.3 GB more (0.45 GB on macOS); loading GSVA and the
-#' packages it depends on takes about 0.6 GB in a new R session. This includes
-#' forked workers, such
-#' as those of a [`MulticoreParam`][BiocParallel::MulticoreParam-class]
-#' object, which end up taking most of that memory as their own while they
-#' run, together with about one third of sparse expression data held in main
-#' memory, except when stored in a `dgCMatrix` object. Parallel workers not
-#' forked from the main R process, such as those of a
-#' [`SnowParam`][BiocParallel::SnowParam-class] object, are new R processes,
-#' which take about 0.9 GB each (1.05 GB on macOS) for loading GSVA and the
-#' packages it depends on. The memory that GSVA
-#' estimates includes the expression data given to it, with all the assays of
-#' a `SummarizedExperiment` object held in main memory, and the other objects
-#' of the R session, once for the main R process and each forked worker, which
-#' overestimates the memory
-#' of forked workers when these objects are large matrices, because forked
-#' workers share their memory with the main R process; when such objects are
-#' present, consider removing them before running GSVA. Before starting its
-#' calculations, GSVA gives a warning when the
-#' memory it estimates they require exceeds `maxmem`, suggesting to use fewer
-#' parallel workers or a larger `maxmem`. The memory taken by each R process
-#' can be set with the option `GSVA.workermem`, in bytes, and this check can be
-#' disabled with `options(GSVA.check_memory=FALSE)`.
+#' @param BPPARAM An object of class
+#' [`BiocParallelParam`][BiocParallel::BiocParallelParam-class] specifying the
+#' parallel execution of some of the calculations. By default, a
+#' [`SerialParam`][BiocParallel::SerialParam-class] object, which runs them
+#' sequentially. When the input data are sparse, such as single-cell data, and
+#' held in main memory, i.e., `ondisk="no"`, or `ondisk="auto"` when they fit
+#' in it, the GSVA method ranks them in the main R process by as many threads
+#' as workers in `BPPARAM`, instead of by those workers, which takes less
+#' memory; except for a `dgCMatrix` object with `rowNorm="ecdf"`. This
+#' requires GSVA to be built with OpenMP or POSIX threads, as on Linux, macOS
+#' and Windows; otherwise, the ranks are calculated in one thread.
+#'
+#' @param maxmem Maximum main memory that the calculations should take, in the
+#' main R process and its parallel workers together, given as a number of
+#' bytes or as a character string with a number followed by K, M, G or T,
+#' e.g., `maxmem="16G"`. GSVA uses it to decide whether to work in main memory
+#' or on disk when `ondisk="auto"`, and to size the blocks in which it
+#' processes the data. By default, `maxmem="auto"` takes 90% of the total main
+#' memory, as given by [`Sys.meminfo()`][memuse::Sys.meminfo], or of the memory
+#' limit of the job or container where R runs, such as a SLURM job, when that
+#' is smaller; `maxmem=Inf` sets no bound. The bound is approximate: the memory
+#' that GSVA estimates for each R process includes the other objects of the R
+#' session, so consider removing large objects before running GSVA, and blocks
+#' are never smaller than the automatic block size of the DelayedArray package.
+#' Before starting its calculations, GSVA gives a warning when the memory it
+#' estimates exceeds `maxmem`, suggesting fewer parallel workers or a larger
+#' `maxmem`. This check can be disabled with `options(GSVA.check_memory=FALSE)`,
+#' and the memory taken by each R process can be set in bytes with the option
+#' `GSVA.workermem`. To estimate the memory to request for a job, see
+#' [`gsvaJobMemory()`].
 #'
 #' @param device The computational device to use. Options are "auto" (default),
 #' "cpu", or "gpu". When set to "auto", the function attempts to use the GPU,
@@ -932,48 +920,7 @@ setMethod("details",
 #' `last=NA_real_`, which implies that calculations end at the last row or
 #' column of the input expression data.
 #'
-#' @param BPPARAM An object of class `BiocParallelParam` specifying parameters
-#' related to the parallel execution of some of the tasks and calculations
-#' within this function.
-#'
-#' @param maxmem A vector of length 1 either specifying a number in bytes, or
-#' a character string with either the word `auto` (default), or a number
-#' followed by a suffix indicating kilobytes (K), megabytes (M), gigabytes (G)
-#' or terabytes (T), which GSVA will use to attempt bounding the maximum amount
-#' of main memory used across all threads of execution to that given quantity.
-#' By default `maxmem="auto"`, indicating that the maximum memory will be the
-#' 90% of the total main memory, as calculated by
-#' [`Sys.meminfo()`][memuse::Sys.meminfo] or, when it is smaller, of the
-#' memory limit of the job or container where R runs, such as a job of the
-#' SLURM workload manager. To avoid setting any bound on the maximum memory,
-#' use `maxmem=Inf`. Note that the amount of main memory used in an R session
-#' or script may depend on other commands and packages used in that same
-#' session or script. In particular, each R process running GSVA, the main one
-#' and each of its parallel workers in `BPPARAM`, takes by itself the memory
-#' allocated by R in the session where GSVA runs, besides the expression data
-#' given to it, and about 0.3 GB more (0.45 GB on macOS); loading GSVA and the
-#' packages it depends on takes about 0.6 GB in a new R session. This includes
-#' forked workers, such
-#' as those of a [`MulticoreParam`][BiocParallel::MulticoreParam-class]
-#' object, which end up taking most of that memory as their own while they
-#' run, together with about one third of sparse expression data held in main
-#' memory, except when stored in a `dgCMatrix` object. Parallel workers not
-#' forked from the main R process, such as those of a
-#' [`SnowParam`][BiocParallel::SnowParam-class] object, are new R processes,
-#' which take about 0.9 GB each (1.05 GB on macOS) for loading GSVA and the
-#' packages it depends on. The memory that GSVA
-#' estimates includes the expression data given to it, with all the assays of
-#' a `SummarizedExperiment` object held in main memory, and the other objects
-#' of the R session, once for the main R process and each forked worker, which
-#' overestimates the memory
-#' of forked workers when these objects are large matrices, because forked
-#' workers share their memory with the main R process; when such objects are
-#' present, consider removing them before running GSVA. Before starting its
-#' calculations, GSVA gives a warning when the
-#' memory it estimates they require exceeds `maxmem`, suggesting to use fewer
-#' parallel workers or a larger `maxmem`. The memory taken by each R process
-#' can be set with the option `GSVA.workermem`, in bytes, and this check can be
-#' disabled with `options(GSVA.check_memory=FALSE)`.
+#' @inheritParams gsva
 #'
 #' @seealso [`gsvaParam-class`], [`gsva`], [`gsvaEnrichment`],
 #' [`BiocParallelParam`][BiocParallel::BiocParallelParam-class],
@@ -1261,7 +1208,9 @@ gsvaColRanks <- function(rowNormExprData,
                                     verbose=verbose, BPPARAM=rnkBPPARAM,
                                     maxmem=maxmem, ondisk=ondisk,
                                     density=.input_density(param,
-                                                           "gsvarnorm"))
+                                                           "gsvarnorm"),
+                                    nthreads=.ranks_nthreads(BPPARAM,
+                                                             rnkBPPARAM))
 
     rownames(gsvarnks) <- rownames(dataMatrix)
     colnames(gsvarnks) <- colnames(dataMatrix)
@@ -2052,7 +2001,7 @@ compute.gene.cdf <- function(expr, Gaussk=TRUE, kernel=TRUE,
 #' @importFrom MatrixGenerics colRanks
 #' @importFrom sparseMatrixStats colRanks
 compute.col.ranks <- function(Z, ties.method="last", drop.sparsity=FALSE,
-                              verbose=TRUE) {
+                              nthreads=1L, verbose=TRUE) {
     R <- NULL
 
     if (drop.sparsity)
@@ -2061,7 +2010,8 @@ compute.col.ranks <- function(Z, ties.method="last", drop.sparsity=FALSE,
     if (is(Z, "dgCMatrix")) { ## assumes expression values are positive
         R <- .sparseColumnApplyAndReplace(Z, rank, ties.method=ties.method)
     } else if (is(Z, "SVT_SparseMatrix")) {
-        R <- .colRanks_SVT_SparseMatrix(Z, ties.method=ties.method)
+        R <- .colRanks_SVT_SparseMatrix(Z, ties.method=ties.method,
+                                        nthreads=nthreads)
     } else {
         R <- colRanks(Z, ties.method=ties.method, preserveShape=TRUE)
     }
@@ -2082,7 +2032,9 @@ compute.col.ranks <- function(Z, ties.method="last", drop.sparsity=FALSE,
 ## .release_block_mem() and .fork_copied_mem(), while the ranks calculated in
 ## C, see .colRanks_SVT_SparseMatrix(), take in this process about twice the
 ## time of 10 forked workers and about half their memory, e.g., 13 s and 21 GB
-## against 7 s and 43 GB with 500,000 cells, as measured on macOS
+## against 7 s and 43 GB with 500,000 cells, as measured on macOS, in one
+## thread, and they are now calculated by as many threads as workers in
+## 'BPPARAM', see .ranks_nthreads()
 #' @importFrom BiocParallel SerialParam bpprogressbar
 #' @importFrom S4Arrays is_sparse
 .ranks_bpparam <- function(X, BPPARAM, inmemory=TRUE) {
@@ -2093,10 +2045,24 @@ compute.col.ranks <- function(Z, ties.method="last", drop.sparsity=FALSE,
     BPPARAM
 }
 
+## number of threads with which the column ranks are calculated in C in this R
+## process, see colranks_svt_last_R(): as many as the workers of 'BPPARAM'
+## when .ranks_bpparam() replaced it by a serial back-end 'rnkBPPARAM', since
+## the threads share the memory of this process, unlike forked workers, and
+## one otherwise, so that parallel workers do not start threads themselves
+#' @importFrom BiocParallel bpnworkers
+.ranks_nthreads <- function(BPPARAM, rnkBPPARAM) {
+    if (is(rnkBPPARAM, "SerialParam") && !is.null(BPPARAM) &&
+        !is(BPPARAM, "SerialParam"))
+        return(as.integer(bpnworkers(BPPARAM)))
+
+    1L
+}
+
 #' @importFrom cli cli_alert_info
 #' @importFrom cli cli_progress_done cli_abort
 .compute_gsva_ranks <- function(Z, sparse, verbose, BPPARAM=NULL, maxmem=Inf,
-                                ondisk=FALSE, density=NA) {
+                                ondisk=FALSE, density=NA, nthreads=1L) {
     if (verbose) {
         if (sparse)
             cli_alert_info("Calculating sparse column ranks")
@@ -2110,7 +2076,8 @@ compute.col.ranks <- function(Z, ties.method="last", drop.sparsity=FALSE,
     ## nonzero values of 'Z', see .ondisk_mem_factors()
     mf <- .ondisk_mem_factors(.step_mem_factors("colranks", Z), Z, density)
     R <- .processMatrixCols(Z, FUN=compute.col.ranks, ties.method="last",
-                            drop.sparsity=FALSE, verbose=verbose,
+                            drop.sparsity=FALSE, nthreads=nthreads,
+                            verbose=verbose,
                             minparrows=100, minparcols=100,
                             BPPARAM=BPPARAM, maxmem=maxmem,
                             workfactor=mf$workfactor, outfactor=mf$outfactor,
@@ -2744,15 +2711,16 @@ compute.col.ranks <- function(Z, ties.method="last", drop.sparsity=FALSE,
 
 ## calculate the ranks of the nonzero values of each column of an
 ## SVT_SparseMatrix object. with ties.method="last", the one of GSVA, they are
-## calculated in C, see colranks_svt_last_R(), which takes about four times
-## less time than rank() and allocates only the integer ranks, while rank()
-## takes about 4.4 times the size of a block of columns in temporary vectors,
-## as measured on single-cell data. the leaves of columns whose nonzero values
-## are all equal to 1, which have no values ('lacunar' leaves), are all ties
-.colRanks_SVT_SparseMatrix <- function(X, ties.method="last") {
+## calculated in C by 'nthreads' threads, see colranks_svt_last_R(), which in
+## one thread takes about four times less time than rank() and allocates only
+## the integer ranks, while rank() takes about 4.4 times the size of a block
+## of columns in temporary vectors, as measured on single-cell data. the
+## leaves of columns whose nonzero values are all equal to 1, which have no
+## values ('lacunar' leaves), are all ties
+.colRanks_SVT_SparseMatrix <- function(X, ties.method="last", nthreads=1L) {
     R <- X
     if (ties.method == "last") {
-        R@SVT <- .Call("colranks_svt_last_R", X@SVT)
+        R@SVT <- .Call("colranks_svt_last_R", X@SVT, as.integer(nthreads))
         R@type <- "integer" ## rank() w/ ties.method="last" returns integer
         return(R)
     }

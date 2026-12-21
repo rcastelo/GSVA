@@ -62,7 +62,7 @@ SEXP
 rowbycols_stats_sparse_R(SEXP XR, SEXP svtR, SEXP logsumsR);
 
 SEXP
-colranks_svt_last_R(SEXP svtR);
+colranks_svt_last_R(SEXP svtR, SEXP nthreadsR);
 
 /* registration of C-entry points */
 
@@ -88,7 +88,7 @@ static R_CallMethodDef callMethods[] = {
 #endif
   {"fetch_row_nzvals_R", (DL_FUNC) &fetch_row_nzvals_R, 3},
   {"rowbycols_stats_sparse_R", (DL_FUNC) &rowbycols_stats_sparse_R, 3},
-  {"colranks_svt_last_R", (DL_FUNC) &colranks_svt_last_R, 1},
+  {"colranks_svt_last_R", (DL_FUNC) &colranks_svt_last_R, 2},
   {NULL, NULL, 0}
 };
 
