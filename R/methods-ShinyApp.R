@@ -24,7 +24,7 @@
 #' the button 'Save & Close'. This result can be also downloaded as a CSV file
 #' with the 'Download' button.
 #' 
-#' @author J. Fernández and R. Castelo
+#' @author P.S. Rodriguez and R. Castelo
 #' 
 #' @seealso [`gsva()`]
 #'
@@ -49,7 +49,7 @@ igsva <- function() {
 
   shinydeps <- c("shiny", "shinydashboard", "ggplot2",
                  "data.table", "plotly", "future",
-                 "shinyjs", "shinybusy", "limma", "magrittr")
+                 "shinyjs", "shinybusy", "limma", "promises")
   maskshinydeps <- shinydeps %in% installed.packages()
   if (any(!maskshinydeps))
     stop(sprintf("Please install the following packages to use the GSVA WebApp:\n\n  %s\n",
