@@ -83,7 +83,7 @@ held in main memory, i.e., \code{ondisk="no"}, or \code{ondisk="auto"} when they
 in it, the GSVA method ranks them in the main R process by as many threads
 as workers in \code{BPPARAM}, instead of by those workers, which takes less
 memory; except for a \code{dgCMatrix} object with \code{rowNorm="ecdf"}. This
-requires GSVA to be built with OpenMP or POSIX threads, as on Linux, macOS
+requires GSVA to be built with POSIX threads, as on Linux, macOS
 and Windows; otherwise, the ranks are calculated in one thread.}
 
 \item{maxmem}{Maximum main memory that the calculations should take, in the

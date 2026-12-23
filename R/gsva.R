@@ -31,7 +31,7 @@
 #' in it, the GSVA method ranks them in the main R process by as many threads
 #' as workers in `BPPARAM`, instead of by those workers, which takes less
 #' memory; except for a `dgCMatrix` object with `rowNorm="ecdf"`. This
-#' requires GSVA to be built with OpenMP or POSIX threads, as on Linux, macOS
+#' requires GSVA to be built with POSIX threads, as on Linux, macOS
 #' and Windows; otherwise, the ranks are calculated in one thread.
 #'
 #' @param maxmem Maximum main memory that the calculations should take, in the

@@ -3,15 +3,14 @@
 #include <stdint.h>
 #include <string.h>
 
-/* the ranks of the columns are calculated by several threads with OpenMP,
- * when src/Makevars compiles with it, as it does on Linux, and otherwise with
- * POSIX threads, as on macOS and Windows, or in one thread when configure
- * defines GSVA_NO_THREADS, because POSIX threads did not compile */
-#ifdef _OPENMP
-/* <Rinternals.h> defines macro match that may break <omp.h> with clang */
-#undef match
-#include <omp.h>
-#elif !defined(GSVA_NO_THREADS)
+/* the ranks of the columns are calculated by several POSIX threads, on
+ * Linux, macOS and Windows, or in one thread when configure defines
+ * GSVA_NO_THREADS, because POSIX threads did not compile. the threads are
+ * joined before returning to R, unlike those of the thread pool that OpenMP
+ * keeps, which made the processes forked afterwards by
+ * BiocParallel::MulticoreParam() hang with GNU OpenMP, when other packages,
+ * such as SparseArray, call OpenMP in them */
+#ifndef GSVA_NO_THREADS
 #include <pthread.h>
 #endif
 
@@ -175,7 +174,7 @@ rank_cols(void* arg) {
   uint64_t* tkey = job->tkey + off;
 
   for (;;) {
-#if !defined(_OPENMP) && defined(GSVA_NO_THREADS)
+#ifdef GSVA_NO_THREADS
     R_xlen_t j0 = job->next;
     job->next += RANK_COLS_PER_TAKE;
 #else
@@ -267,7 +266,7 @@ colranks_svt_last_R(SEXP svtR, SEXP nthreadsR) {
   }
   job.isreal = type != INTSXP;
 
-#if !defined(_OPENMP) && defined(GSVA_NO_THREADS)
+#ifdef GSVA_NO_THREADS
   nthreads = 1;
 #endif
   if (nthreads > nc)
@@ -286,10 +285,7 @@ colranks_svt_last_R(SEXP svtR, SEXP nthreadsR) {
 
   /* the columns that threads not started would take are taken by the
    * others, including this one */
-#ifdef _OPENMP
-  #pragma omp parallel num_threads(nthreads)
-  rank_cols(&threads[omp_get_thread_num()]);
-#elif defined(GSVA_NO_THREADS)
+#ifdef GSVA_NO_THREADS
   rank_cols(&threads[0]);
 #else
   if (nthreads == 1)
