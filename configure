@@ -217,14 +217,15 @@ else
     CUDA_LINK=""
 fi
 
-# ---- threads: OpenMP on Linux, POSIX threads otherwise ----
-# the column ranks are calculated by several threads, see src/colranks.c,
-# with OpenMP on Linux, through the flags of R for it, which are empty when
-# its compiler has no OpenMP, in which case POSIX threads are used instead,
-# and with POSIX threads on macOS, whose compiler has no OpenMP by default.
-# when a small program with POSIX threads does not compile and link with R's
-# C compiler, -DGSVA_NO_THREADS makes the column ranks be calculated in one
-# thread, unless with OpenMP
+# ---- threads: POSIX threads ----
+# the column ranks are calculated by several POSIX threads, see
+# src/colranks.c, on Linux and macOS, and on Windows, where configure is not
+# run, see src/Makevars.win. OpenMP is not used, because the thread pool that
+# GNU OpenMP keeps after a parallel region made the processes forked afterwards
+# by BiocParallel::MulticoreParam() hang when other packages, such as
+# SparseArray, call OpenMP in them. when a small program with POSIX threads
+# does not compile and link with R's C compiler, -DGSVA_NO_THREADS makes the
+# column ranks be calculated in one thread
 PTHREAD_FLAGS='-pthread'
 THREADS_DEF=""
 R_CC=$("$R_BIN" CMD config CC 2>/dev/null)
@@ -258,11 +259,7 @@ PROBE_C
 fi
 [ -n "$PROBE_DIR" ] && rm -rf "$PROBE_DIR"
 
-if [ "$(uname -s)" = "Linux" ]; then
-    THREADS_FLAGS="\$(SHLIB_OPENMP_CFLAGS) ${PTHREAD_FLAGS}"
-else
-    THREADS_FLAGS="${PTHREAD_FLAGS}"
-fi
+THREADS_FLAGS="${PTHREAD_FLAGS}"
 
 # ---- generate src/Makevars from src/Makevars.in ----
 sed -e "s|@NVCC@|${NVCC}|g" \
