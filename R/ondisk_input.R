@@ -54,7 +54,8 @@
 ## the blocks back from the workers takes longer than reading them; with
 ## 'parallelonly=TRUE', it gives NULL instead of reading them in this process
 ## when fewer than two workers can read them, see .load_dense()
-#' @importFrom DelayedArray colAutoGrid read_block ArbitraryArrayGrid
+#' @importFrom S4Arrays read_block ArbitraryArrayGrid
+#' @importFrom DelayedArray colAutoGrid
 #' @importFrom BiocGenerics type
 .load_sparse_by_blocks <- function(X, maxmem=Inf, insize=NA_real_,
                                    BPPARAM=NULL, parallelonly=FALSE) {
@@ -132,7 +133,7 @@
 ## block 'i' of the grid 'grid' of the on-disk sparse matrix 'M', read into
 ## main memory as an SVT_SparseMatrix object, see .load_sparse_by_blocks();
 ## the matrix is not called 'X', which is the first argument of bplapply()
-#' @importFrom DelayedArray read_block
+#' @importFrom S4Arrays read_block
 .read_sparse_block <- function(i, M, grid) {
     as(read_block(M, grid[[i]], as.sparse=TRUE), "SVT_SparseMatrix")
 }
@@ -260,7 +261,7 @@
 ## grid of blocks of consecutive columns of 'X', whose columns take 'bytes'
 ## bytes each while read, of at most 'maxcols' columns and as many columns as
 ## fit in 'avail' bytes, or a single column when it does not fit by itself
-#' @importFrom DelayedArray ArbitraryArrayGrid
+#' @importFrom S4Arrays ArbitraryArrayGrid
 .nzcount_col_grid <- function(X, bytes, avail, maxcols) {
     n <- length(bytes)
     cs <- cumsum(bytes)
@@ -478,7 +479,8 @@
 ## smallest nonzero value of the sparse matrix 'X' in main memory, see
 ## .nzmin(), through blocks of columns of the default size of the DelayedArray
 ## package, so that only the nonzero values of one block are copied at a time
-#' @importFrom DelayedArray colAutoGrid read_block
+#' @importFrom S4Arrays read_block
+#' @importFrom DelayedArray colAutoGrid
 .nzmin_blocks <- function(X) {
     if (is(X, "dgCMatrix"))
         return(.nzmin(X))
