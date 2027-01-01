@@ -120,7 +120,6 @@ importFrom(BiocParallel,
   bpworkers
 )
 importFrom(DelayedArray,
-  ArbitraryArrayGrid,
   ConstantArray,
   DelayedArray,
   chunkdim,
@@ -129,9 +128,7 @@ importFrom(DelayedArray,
   getAutoBlockLength,
   getAutoBlockSize,
   modify_seeds,
-  read_block,
   rowAutoGrid,
-  rowRanges,
   seedApply
 )
 importFrom(DelayedMatrixStats,rowSds)
@@ -174,10 +171,12 @@ importFrom(MatrixGenerics,
   colRanks,
   colSums,
   rowMeans,
+  rowRanges,
   rowSds,
   rowSums
 )
 importFrom(S4Arrays,
+  ArbitraryArrayGrid,
   ArrayViewport,
   DummyArrayGrid,
   extract_array,
@@ -266,10 +265,7 @@ importFrom(rhdf5,
   h5read,
   h5write
 )
-importFrom(sparseMatrixStats,
-  colRanks,
-  rowRanges
-)
+importFrom(sparseMatrixStats,colRanks)
 importFrom(stats,
   dist,
   ecdf,

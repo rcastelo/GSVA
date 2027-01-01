@@ -1180,8 +1180,7 @@ setMethod("filterGeneSets", signature(gSets="GeneSetCollection"),
 ## statistics of its rows from .rowStats(), including the sums of logarithms
 
 #' @importFrom S4Arrays is_sparse
-#' @importFrom sparseMatrixStats rowRanges
-#' @importFrom DelayedArray rowRanges
+#' @importFrom MatrixGenerics rowRanges
 #' @importFrom cli cli_alert_warning cli_abort cli_alert_info qty
 #' @importFrom cli cli_progress_bar cli_progress_done
 #' @importFrom BiocParallel SerialParam bpnworkers bpprogressbar
